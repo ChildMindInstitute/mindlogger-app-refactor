@@ -3,6 +3,14 @@ import { QueryClient } from '@tanstack/react-query';
 import { AxiosResponse } from 'axios';
 
 import {
+  collectMeritItems,
+  syncMeritOfflineAssets,
+} from '@app/entities/unity/lib/offline/syncMeritOfflineAssets';
+import {
+  ActivityDto,
+  ActivityResponse,
+} from '@app/shared/api/services/IActivityService';
+import {
   AppletAssignmentsResponse,
   AppletDetailsResponse,
   AppletDto,
@@ -102,6 +110,37 @@ export class RefreshAppletService implements IRefreshAppletService {
     });
   }
 
+  // Starts downloading MERIT offline files in the background. The refresh
+  // doesn't wait for it; failures are logged and retried next refresh.
+  private syncMeritOfflineAssets(
+    appletDto: AppletDto,
+    activities: ActivityDto[],
+  ) {
+    const meritItems = collectMeritItems(activities);
+    if (meritItems.length === 0) {
+      return;
+    }
+
+    syncMeritOfflineAssets(meritItems, appletDto.version).catch(error =>
+      this.logger.warn(
+        `[RefreshAppletService.syncMeritOfflineAssets]: Failed for applet "${appletDto.displayName}|${appletDto.id}": ${error}`,
+      ),
+    );
+  }
+
+  // Reads an applet's activities (with their items) from the query cache.
+  private getCachedActivities(
+    appletResponse: AppletDetailsResponse,
+  ): ActivityDto[] {
+    return appletResponse.result.activities.flatMap(activityRecord => {
+      const activityResponse = getDataFromQuery<ActivityResponse>(
+        getActivityDetailsKey(activityRecord.id),
+        this.queryClient,
+      );
+      return activityResponse ? [activityResponse.result] : [];
+    });
+  }
+
   private refreshEvents(
     appletId: string,
     eventsResponse: AxiosResponse<AppletEventsResponse>,
@@ -160,6 +199,7 @@ export class RefreshAppletService implements IRefreshAppletService {
       await this.refreshDataCollector.collectAppletInternals(appletDto);
 
     this.refreshAppletCaches(appletInternalDtos);
+    this.syncMeritOfflineAssets(appletDto, appletInternalDtos.activities);
     this.logger.log(
       `[RefreshAppletService.fullRefresh]: Applet "${appletDto.displayName}|${appletDto.id}" refreshed successfully`,
     );
@@ -221,6 +261,20 @@ export class RefreshAppletService implements IRefreshAppletService {
 
     this.refreshEvents(appletDto.id, eventsResponse);
 
+    const appletResponse = getDataFromQuery<AppletDetailsResponse>(
+      getAppletDetailsKey(appletDto.id),
+      this.queryClient,
+    );
+
+    // The version didn't change, but a previous MERIT download may have
+    // failed, so check again using the cached activities.
+    if (appletResponse) {
+      this.syncMeritOfflineAssets(
+        appletDto,
+        this.getCachedActivities(appletResponse),
+      );
+    }
+
     const appletCompletions =
       appletRemoteCompletions.appletEntities[appletDto.id];
     if (!appletCompletions) {
@@ -230,10 +284,6 @@ export class RefreshAppletService implements IRefreshAppletService {
       return;
     }
 
-    const appletResponse = getDataFromQuery<AppletDetailsResponse>(
-      getAppletDetailsKey(appletDto.id),
-      this.queryClient,
-    );
     if (!appletResponse) {
       this.logger.warn(
         `[RefreshAppletService.partialRefresh]: appletResponse is missed, applet: ${appletDto.displayName}|${appletDto.id}`,

@@ -6,6 +6,7 @@ export interface IStorageInstanceManager {
   getLocalizationStorage: () => MMKV;
   getNotificationQueueStorage: () => MMKV;
   getFlowProgressStorage: () => MMKV;
+  getMeritOfflineStorage: () => MMKV;
 
   getNavigationStorage: () => MMKV;
   getSessionStorage: () => MMKV;
