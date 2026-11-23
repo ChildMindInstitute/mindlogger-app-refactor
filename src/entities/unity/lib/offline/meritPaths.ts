@@ -4,7 +4,6 @@
  * Files go in the app's documents folder (not the cache folder, which iOS can
  * clear at any time), one folder per MERIT item:
  *
- *   <documents>/merit/<item id>/config.json
  *   <documents>/merit/<item id>/<hash of url>.png
  *   <documents>/merit/<item id>/<hash of url>.mp3
  *
@@ -20,8 +19,6 @@ import { getStringHashCode } from '@app/shared/lib/utils/common';
 // Folder (inside the documents folder) that holds all MERIT downloads.
 export const MERIT_ROOT_DIR = 'merit';
 
-const CONFIG_FILE_NAME = 'config.json';
-
 // Turns a saved path into the full path on this phone, e.g.
 // "merit/<item id>/1815549487.png" becomes
 // "/var/mobile/.../Documents/merit/<item id>/1815549487.png".
@@ -30,10 +27,6 @@ export const toAbsolutePath = (relativePath: string) =>
 
 // The folder for one MERIT item's files, e.g. "merit/<item id>".
 export const getItemDir = (itemId: string) => `${MERIT_ROOT_DIR}/${itemId}`;
-
-// Where an item's config file is saved, e.g. "merit/<item id>/config.json".
-export const getConfigPath = (itemId: string) =>
-  `${getItemDir(itemId)}/${CONFIG_FILE_NAME}`;
 
 // Pulls the file extension from a URL so the saved file keeps its type, e.g.
 // "https://github.com/TwigAy-CMI/TestingLoadImages/blob/main/DotMask.png?raw=true"

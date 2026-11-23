@@ -5,7 +5,8 @@ import { MeritOfflineRecord } from '../MeritOfflineRecord';
 
 const ITEM_ID = 'item-1';
 const SOURCE = {
-  configUrl: 'https://example.com/config.json',
+  appletId: 'applet-1',
+  configHash: '123',
   appletVersion: '2.1.0',
 };
 
@@ -39,9 +40,9 @@ describe('MeritOfflineRecord', () => {
     record.start(ITEM_ID, SOURCE);
 
     expect(record.get(ITEM_ID)).toEqual({
-      configUrl: SOURCE.configUrl,
+      appletId: SOURCE.appletId,
+      configHash: SOURCE.configHash,
       appletVersion: SOURCE.appletVersion,
-      configRelativePath: 'merit/item-1/config.json',
       assets: [],
       complete: false,
     });

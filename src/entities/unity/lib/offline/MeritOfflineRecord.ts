@@ -13,9 +13,19 @@
  */
 import { MMKV } from 'react-native-mmkv';
 
+import { getStringHashCode } from '@app/shared/lib/utils/common';
+
 import { DownloadedMeritAsset } from './downloadMeritTask';
-import { IMeritOfflineRecord, MeritOfflineEntry } from './IMeritOfflineRecord';
-import { getConfigPath } from './meritPaths';
+import {
+  IMeritOfflineRecord,
+  MeritOfflineEntry,
+  MeritOfflineSource,
+} from './IMeritOfflineRecord';
+
+// A short fingerprint of a config's text, so we can tell when it changes
+// without storing the whole config. Same text always gives the same hash.
+export const getMeritConfigHash = (configText: string) =>
+  String(getStringHashCode(configText));
 
 // True if both describe the same file for the same resource (same set,
 // resource name, kind and URL).
@@ -38,14 +48,11 @@ export function MeritOfflineRecord(storage: MMKV): IMeritOfflineRecord {
   }
 
   // Begins a new download: replaces any old entry with an empty one.
-  function start(
-    itemId: string,
-    source: { configUrl: string; appletVersion: string },
-  ) {
+  function start(itemId: string, source: MeritOfflineSource) {
     set(itemId, {
-      configUrl: source.configUrl,
+      appletId: source.appletId,
+      configHash: source.configHash,
       appletVersion: source.appletVersion,
-      configRelativePath: getConfigPath(itemId),
       assets: [],
       complete: false,
     });
@@ -86,6 +93,11 @@ export function MeritOfflineRecord(storage: MMKV): IMeritOfflineRecord {
     return storage.getAllKeys();
   }
 
+  // Forgets every item, e.g. on logout.
+  function clear() {
+    storage.clearAll();
+  }
+
   return {
     get,
     start,
@@ -93,5 +105,6 @@ export function MeritOfflineRecord(storage: MMKV): IMeritOfflineRecord {
     markComplete,
     remove,
     getItemIds,
+    clear,
   };
 }

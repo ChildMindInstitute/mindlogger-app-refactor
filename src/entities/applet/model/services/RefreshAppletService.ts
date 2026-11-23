@@ -2,6 +2,8 @@ import { CacheManager } from '@georstat/react-native-image-cache';
 import { QueryClient } from '@tanstack/react-query';
 import { AxiosResponse } from 'axios';
 
+import { removeMissingMeritItems } from '@app/entities/unity/lib/offline/cleanupMeritOffline';
+import { getDefaultMeritOfflineRecord } from '@app/entities/unity/lib/offline/meritOfflineRecordInstance';
 import {
   collectMeritItems,
   syncMeritOfflineAssets,
@@ -112,16 +114,40 @@ export class RefreshAppletService implements IRefreshAppletService {
 
   // Starts downloading MERIT offline files in the background. The refresh
   // doesn't wait for it; failures are logged and retried next refresh.
+  //
+  // `activitiesAreFresh` is true only when the activities just came from the
+  // server. Only then do we delete saved MERIT items the applet no longer has,
+  // so a gap in cached data is never mistaken for a deleted item.
   private syncMeritOfflineAssets(
     appletDto: AppletDto,
     activities: ActivityDto[],
+    activitiesAreFresh: boolean,
   ) {
     const meritItems = collectMeritItems(activities);
-    if (meritItems.length === 0) {
-      return;
-    }
+    const record = getDefaultMeritOfflineRecord();
 
-    syncMeritOfflineAssets(meritItems, appletDto.version).catch(error =>
+    const run = async () => {
+      // Delete saved items this applet no longer has.
+      if (activitiesAreFresh) {
+        await removeMissingMeritItems(
+          appletDto.id,
+          meritItems.map(item => item.itemId),
+          record,
+        );
+      }
+
+      // Download whatever is missing or out of date.
+      if (meritItems.length > 0) {
+        await syncMeritOfflineAssets(
+          appletDto.id,
+          meritItems,
+          appletDto.version,
+          record,
+        );
+      }
+    };
+
+    run().catch(error =>
       this.logger.warn(
         `[RefreshAppletService.syncMeritOfflineAssets]: Failed for applet "${appletDto.displayName}|${appletDto.id}": ${error}`,
       ),
@@ -199,7 +225,7 @@ export class RefreshAppletService implements IRefreshAppletService {
       await this.refreshDataCollector.collectAppletInternals(appletDto);
 
     this.refreshAppletCaches(appletInternalDtos);
-    this.syncMeritOfflineAssets(appletDto, appletInternalDtos.activities);
+    this.syncMeritOfflineAssets(appletDto, appletInternalDtos.activities, true);
     this.logger.log(
       `[RefreshAppletService.fullRefresh]: Applet "${appletDto.displayName}|${appletDto.id}" refreshed successfully`,
     );
@@ -272,6 +298,7 @@ export class RefreshAppletService implements IRefreshAppletService {
       this.syncMeritOfflineAssets(
         appletDto,
         this.getCachedActivities(appletResponse),
+        false,
       );
     }
 

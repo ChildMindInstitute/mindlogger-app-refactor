@@ -1,9 +1,4 @@
-import {
-  buildAssetPaths,
-  getConfigPath,
-  getItemDir,
-  toAbsolutePath,
-} from '../meritPaths';
+import { buildAssetPaths, getItemDir, toAbsolutePath } from '../meritPaths';
 
 jest.mock('react-native-file-access', () => ({
   Dirs: { DocumentDir: '/documents' },
@@ -13,14 +8,13 @@ const DOT_MASK_URL =
   'https://github.com/TwigAy-CMI/TestingLoadImages/blob/main/DotMask.png?raw=true';
 
 describe('meritPaths', () => {
-  it('builds the item folder and config path', () => {
+  it('builds the item folder path', () => {
     expect(getItemDir('item-1')).toBe('merit/item-1');
-    expect(getConfigPath('item-1')).toBe('merit/item-1/config.json');
   });
 
   it('turns a saved path into a full path in the documents folder', () => {
-    expect(toAbsolutePath('merit/item-1/config.json')).toBe(
-      '/documents/merit/item-1/config.json',
+    expect(toAbsolutePath('merit/item-1/1815549487.png')).toBe(
+      '/documents/merit/item-1/1815549487.png',
     );
   });
 

@@ -6,14 +6,12 @@ import { buildAssetPaths } from '../meritPaths';
 
 const mockIsDir = jest.fn();
 const mockMkdir = jest.fn();
-const mockReadFile = jest.fn();
 const mockExists = jest.fn();
 jest.mock('react-native-file-access', () => ({
   Dirs: { DocumentDir: '/documents' },
   FileSystem: {
     isDir: (...args: unknown[]): unknown => mockIsDir(...args),
     mkdir: (...args: unknown[]): unknown => mockMkdir(...args),
-    readFile: (...args: unknown[]): unknown => mockReadFile(...args),
     exists: (...args: unknown[]): unknown => mockExists(...args),
   },
 }));
@@ -31,7 +29,6 @@ jest.mock('@app/shared/lib/services/loggerInstance', () => ({
 }));
 
 const ITEM_ID = 'item-1';
-const CONFIG_URL = 'https://example.com/config.json';
 
 // Fix (1 image), Maske (image + audio), ComCrit (1 image, blank audio).
 const miniConfig = readFileSync(
@@ -48,6 +45,26 @@ const RIGHT = 'https://example.com/right.png';
 const savedAt = (url: string) =>
   `/documents/${buildAssetPaths(ITEM_ID, [url]).get(url)}`;
 
+// A config with one resource whose image is at `url`, in the given sets.
+const configWithImage = (url: string, setNames: string[]) =>
+  JSON.stringify({
+    m_TaskData: {
+      m_task2d: {
+        m_listResourceSets: setNames.map((name, index) => ({
+          getName: name,
+          m_resourceType: 2,
+          m_listResourceSetRoots: [{ criticalRes: { rid: index + 1 } }],
+        })),
+      },
+    },
+    references: {
+      RefIds: setNames.map((_, index) => ({
+        rid: index + 1,
+        data: { m_sName: 'Right', m_sImageURL: url },
+      })),
+    },
+  });
+
 // URLs passed to downloadFile, in call order.
 const downloadedUrls = () =>
   mockDownloadFile.mock.calls.map(([url]) => url as string);
@@ -58,22 +75,19 @@ describe('downloadMeritTask', () => {
     mockIsDir.mockResolvedValue(true);
     mockMkdir.mockResolvedValue('');
     mockExists.mockResolvedValue(false);
-    mockReadFile.mockResolvedValue(miniConfig);
     mockDownloadFile.mockResolvedValue(undefined);
   });
 
-  it('downloads the config, then every file it references', async () => {
-    const result = await downloadMeritTask(ITEM_ID, CONFIG_URL);
+  it('downloads every file the config references', async () => {
+    const result = await downloadMeritTask(ITEM_ID, miniConfig);
 
     expect(mockDownloadFile.mock.calls).toEqual([
-      [CONFIG_URL, '/documents/merit/item-1/config.json'],
       [CROSS, savedAt(CROSS)],
       [DOTS, savedAt(DOTS)],
       [BEEP, savedAt(BEEP)],
       [RIGHT, savedAt(RIGHT)],
     ]);
 
-    expect(result.configRelativePath).toBe('merit/item-1/config.json');
     expect(
       result.assets.map(asset => [
         asset.resourceSetName,
@@ -88,10 +102,27 @@ describe('downloadMeritTask', () => {
     ]);
   });
 
+  it('downloads GitHub page links from the raw file URL', async () => {
+    const pageUrl =
+      'https://github.com/natalia-muzyka/Drawing/blob/main/cursive-1.png';
+
+    const result = await downloadMeritTask(
+      ITEM_ID,
+      configWithImage(pageUrl, ['Crit']),
+    );
+
+    expect(mockDownloadFile).toHaveBeenCalledWith(
+      'https://raw.githubusercontent.com/natalia-muzyka/Drawing/refs/heads/main/cursive-1.png',
+      savedAt(pageUrl),
+    );
+    // The asset keeps the link from the config.
+    expect(result.assets[0].url).toBe(pageUrl);
+  });
+
   it('creates the merit folders when they do not exist', async () => {
     mockIsDir.mockResolvedValue(false);
 
-    await downloadMeritTask(ITEM_ID, CONFIG_URL);
+    await downloadMeritTask(ITEM_ID, miniConfig);
 
     expect(mockMkdir).toHaveBeenCalledWith('/documents/merit');
     expect(mockMkdir).toHaveBeenCalledWith('/documents/merit/item-1');
@@ -103,7 +134,7 @@ describe('downloadMeritTask', () => {
     );
     const onAssetSaved = jest.fn();
 
-    await downloadMeritTask(ITEM_ID, CONFIG_URL, { onAssetSaved });
+    await downloadMeritTask(ITEM_ID, miniConfig, { onAssetSaved });
 
     expect(downloadedUrls()).not.toContain(DOTS);
     expect(onAssetSaved).toHaveBeenCalledWith(
@@ -113,39 +144,15 @@ describe('downloadMeritTask', () => {
 
   it('downloads a URL shared by two resources only once', async () => {
     const sharedUrl = 'https://example.com/arrow.png';
-    mockReadFile.mockResolvedValue(
-      JSON.stringify({
-        m_TaskData: {
-          m_task2d: {
-            m_listResourceSets: [
-              {
-                getName: 'Crit',
-                m_resourceType: 2,
-                m_listResourceSetRoots: [{ criticalRes: { rid: 1 } }],
-              },
-              {
-                getName: 'ComCrit',
-                m_resourceType: 3,
-                m_listResourceSetRoots: [{ compoundRes: { rid: 2 } }],
-              },
-            ],
-          },
-        },
-        references: {
-          RefIds: [
-            { rid: 1, data: { m_sName: 'Right', m_sImageURL: sharedUrl } },
-            { rid: 2, data: { m_sName: 'Right', m_sImageURL: sharedUrl } },
-          ],
-        },
-      }),
-    );
     const onAssetSaved = jest.fn();
 
-    const result = await downloadMeritTask(ITEM_ID, CONFIG_URL, {
-      onAssetSaved,
-    });
+    const result = await downloadMeritTask(
+      ITEM_ID,
+      configWithImage(sharedUrl, ['Crit', 'ComCrit']),
+      { onAssetSaved },
+    );
 
-    expect(downloadedUrls().filter(url => url === sharedUrl)).toHaveLength(1);
+    expect(downloadedUrls()).toEqual([sharedUrl]);
     expect(onAssetSaved).toHaveBeenCalledTimes(2);
     expect(result.assets[0].relativePath).toBe(result.assets[1].relativePath);
   });
@@ -157,7 +164,7 @@ describe('downloadMeritTask', () => {
     const onAssetSaved = jest.fn();
 
     await expect(
-      downloadMeritTask(ITEM_ID, CONFIG_URL, { onAssetSaved }),
+      downloadMeritTask(ITEM_ID, miniConfig, { onAssetSaved }),
     ).rejects.toThrow('1 of 4 files failed to download');
 
     // The other three files were still downloaded and reported.
@@ -165,12 +172,10 @@ describe('downloadMeritTask', () => {
     expect(onAssetSaved).toHaveBeenCalledTimes(3);
   });
 
-  it('throws when the config cannot be downloaded', async () => {
-    mockDownloadFile.mockRejectedValueOnce(new Error('HTTP 500'));
-
-    await expect(downloadMeritTask(ITEM_ID, CONFIG_URL)).rejects.toThrow(
-      'HTTP 500',
+  it('throws without downloading anything when the config is invalid', async () => {
+    await expect(downloadMeritTask(ITEM_ID, 'not a config')).rejects.toThrow(
+      'No JSON object found',
     );
-    expect(mockDownloadFile).toHaveBeenCalledTimes(1);
+    expect(mockDownloadFile).not.toHaveBeenCalled();
   });
 });
