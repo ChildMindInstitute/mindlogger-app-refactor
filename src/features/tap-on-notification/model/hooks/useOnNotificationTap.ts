@@ -20,6 +20,7 @@ import {
   beginEntityStart,
   isLatestEntityStart,
 } from '@app/entities/applet/lib/entityStartToken';
+import { getAppletBaseInfoWithFallback } from '@app/entities/applet/lib/getAppletBaseInfoWithFallback';
 import { clearStorageRecords } from '@app/entities/applet/lib/storage/helpers';
 import { useRefreshMutation } from '@app/entities/applet/model/hooks/useRefreshMutation';
 import { useStartEntity } from '@app/entities/applet/model/hooks/useStartEntity';
@@ -39,7 +40,6 @@ import {
 import { getDefaultNotificationRefreshService } from '@app/entities/notification/model/notificationRefreshServiceInstance';
 import { isUnityTaskOnScreen } from '@app/entities/unity/lib/hook/useUnityLifecycle';
 import { checkEntityAvailability } from '@app/screens/model/checkEntityAvailability';
-import { getDefaultAppletsService } from '@app/shared/api/services/appletsServiceInstance';
 import { LogTrigger } from '@app/shared/api/services/INotificationService';
 import { QueryDataUtils } from '@app/shared/api/services/QueryDataUtils';
 import { getDefaultAnalyticsService } from '@app/shared/lib/analytics/analyticsServiceInstance';
@@ -387,10 +387,9 @@ export function useOnNotificationTap({
       });
     };
 
-    const { data: baseInfo } =
-      await getDefaultAppletsService().getAppletBaseInfo({
-        appletId,
-      });
+    // Uses the saved copy offline, so a reminder can start its activity
+    // without internet.
+    const baseInfo = await getAppletBaseInfoWithFallback(appletId, queryClient);
 
     const responseTypes = getResponseTypesMap(baseInfo);
 

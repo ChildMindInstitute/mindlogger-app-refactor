@@ -1,13 +1,10 @@
 /**
- * Deletes MERIT offline files and entries that are no longer needed:
+ * Deletes MERIT offline files and records that are no longer needed: unused
+ * files after a re-download, removed items, removed applets, and everything when
+ * a different user logs in. Each item's files live in their own folder, so
+ * removing an item means deleting that folder and its record.
  *
- *   - unused files    -> after a re-download, files the new config doesn't use
- *   - removed items   -> a MERIT item deleted from an applet
- *   - removed applets -> an applet no longer in the user's list
- *   - everything      -> on logout
- *
- * Each item's files live in their own folder ("merit/<item id>/"), so removing
- * an item means deleting that folder and its entry.
+ * See unity/README.md, "Offline MERIT tasks" -> "Cleanup".
  */
 import { FileSystem } from 'react-native-file-access';
 
@@ -106,7 +103,8 @@ export const removeMissingMeritApplets = async (
 };
 
 /**
- * Deletes every MERIT offline file and entry, e.g. on logout.
+ * Deletes every MERIT offline file and entry, e.g. when a different user
+ * logs in.
  */
 export const clearAllMeritOfflineData = async (record: IMeritOfflineRecord) => {
   const rootDir = toAbsolutePath(MERIT_ROOT_DIR);

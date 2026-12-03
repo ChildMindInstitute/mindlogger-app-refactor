@@ -1,47 +1,10 @@
 /**
  * Reads a MERIT task config and returns every image/audio file the task
  * needs, so the app can download them ahead of time for offline use.
+ * It follows each resource's link (rid) to its reference data and takes the
+ * image and audio URLs from there.
  *
- * A set is a named group of resources of one type (e.g. "Crit" holds the Left
- * and Right arrow images). Each resource in a set is a root.
- *
- * Each root has one field per resource type. The field matching the set's
- * type links to a reference, and the reference holds the data. The other
- * fields are -2 (no link). Example for a Mask set:
- *
- *   {
- *     "m_TaskData": {
- *       "m_task2d": {
- *         "m_listResourceSets": [
- *           {
- *             "getName": "Maske",              // set name
- *             "m_resourceType": 4,             // set type (4 = Mask)
- *             "m_listResourceSetRoots": [
- *               {
- *                 "m_maskRes":       { "rid": 1003 },  // Mask set, so this one links to reference 1003
- *                 "instructionsRes": { "rid": -2 },    // set in an Instructions set
- *                 "fixationRes":     { "rid": -2 },    // set in a Fixation set
- *                 "criticalRes":     { "rid": -2 },    // set in a Critical Stimulus set
- *                 "compoundRes":     { "rid": -2 }     // set in a Compound Object set
- *               }
- *             ]
- *           }
- *         ]
- *       }
- *     },
- *     "references": {
- *       "RefIds": [
- *         {
- *           "rid": 1003,
- *           "data": {
- *             "m_sName": "0 New Mask",                  // resource name
- *             "m_sImageURL": "https://.../DotMask.png", // image to download
- *             "m_sAudioURL": "https://.../spell.mp3"    // audio to download
- *           }
- *         }
- *       ]
- *     }
- *   }
+ * See unity/README.md, "Offline MERIT tasks" -> "Config layout" for an example.
  */
 
 // Unity's value for a field that doesn't link to anything.

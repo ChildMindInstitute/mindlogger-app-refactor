@@ -18,9 +18,8 @@ import {
 type Preparation = { status: 'preparing' } | MeritOfflinePreparation;
 
 /**
- * Makes sure a MERIT task's files are on the device before Unity opens.
- * Returns "preparing" while it checks (and downloads, if needed and online),
- * then the result of prepareMeritOffline.
+ * Checks whether a MERIT task's files are on the device before Unity opens.
+ * Returns "preparing" while it checks, then the result of prepareMeritOffline.
  */
 export const useMeritOfflinePreparation = (
   itemId: string | undefined,

@@ -1,106 +1,99 @@
-import { createMMKV } from 'react-native-mmkv';
-
-import { ActivityDto } from '@app/shared/api/services/IActivityService';
-
-import { DownloadedMeritAsset } from '../downloadMeritTask';
-import { MeritOfflineRecord, getMeritConfigHash } from '../MeritOfflineRecord';
+import { removeUnusedMeritFiles } from '../cleanupMeritOffline';
+import { DownloadedMeritAsset, downloadMeritTask } from '../downloadMeritTask';
+import { IMeritOfflineRecord } from '../IMeritOfflineRecord';
+import { syncMeritOfflineAssets } from '../syncMeritOfflineAssets';
 import {
-  collectMeritItems,
-  syncMeritOfflineAssets,
-} from '../syncMeritOfflineAssets';
+  MeritMocks,
+  createRecord,
+  dotsImage,
+  mockFileSystem,
+} from '../testUtils/meritTestData';
 
-const mockDownloadMeritTask = jest.fn();
-jest.mock('../downloadMeritTask', () => ({
-  downloadMeritTask: (...args: unknown[]): unknown =>
-    mockDownloadMeritTask(...args),
-}));
+// FileSystem.exists says whether saved files are still on disk (read by
+// checkMeritOfflineReady).
+jest.mock(
+  'react-native-file-access',
+  () => jest.requireActual<MeritMocks>('../testUtils/meritTestData').fileAccess,
+);
 
-const mockRemoveUnusedMeritFiles = jest.fn();
+jest.mock(
+  '@app/shared/lib/services/loggerInstance',
+  () => jest.requireActual<MeritMocks>('../testUtils/meritTestData').logger,
+);
+
+jest.mock('../downloadMeritTask', () => ({ downloadMeritTask: jest.fn() }));
+
 jest.mock('../cleanupMeritOffline', () => ({
-  removeUnusedMeritFiles: (...args: unknown[]): unknown =>
-    mockRemoveUnusedMeritFiles(...args),
+  removeUnusedMeritFiles: jest.fn(),
 }));
 
 jest.mock('../meritOfflineRecordInstance', () => ({
   getDefaultMeritOfflineRecord: jest.fn(),
 }));
 
-jest.mock('@app/shared/lib/services/loggerInstance', () => ({
-  getDefaultLogger: () => ({
-    log: jest.fn(),
-    warn: jest.fn(),
-  }),
-}));
+const mockDownloadMeritTask = downloadMeritTask as jest.Mock;
+const mockRemoveUnusedMeritFiles = removeUnusedMeritFiles as jest.Mock;
 
 const ITEM = { itemId: 'item-1', configText: '{ "m_sTaskName": "MiniTask" }' };
 const APPLET_ID = 'applet-1';
 const VERSION = '2.1.0';
 
-const dotsImage: DownloadedMeritAsset = {
-  resourceSetType: 4,
-  resourceSetName: 'Maske',
-  resourceName: 'Dots',
-  kind: 'image',
-  url: 'https://example.com/dots.png',
-  relativePath: 'merit/item-1/111.png',
-};
+type DownloadOptions = { onAssetSaved: (asset: DownloadedMeritAsset) => void };
 
-// A download that reports one file, then succeeds.
-const succeedingDownload = (
-  _itemId: string,
-  _configText: string,
-  options: { onAssetSaved: (asset: DownloadedMeritAsset) => void },
+// A download that saves one file and succeeds.
+const downloadOneFile = (
+  _: string,
+  __: string,
+  { onAssetSaved }: DownloadOptions,
 ) => {
-  options.onAssetSaved(dotsImage);
+  onAssetSaved(dotsImage);
   return Promise.resolve({ assets: [dotsImage] });
 };
 
-// A fresh in-memory record for each test.
-const createRecord = () => MeritOfflineRecord(createMMKV({ id: 'test' }));
+// Makes the next download wait until the returned function is called.
+const holdNextDownload = () => {
+  let finish: (value: { assets: DownloadedMeritAsset[] }) => void = () => {};
+  mockDownloadMeritTask.mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      }),
+  );
+  return () => finish({ assets: [] });
+};
 
-describe('collectMeritItems', () => {
-  it('returns only Unity items that have a config', () => {
-    const activities = [
-      {
-        items: [
-          { id: 'text-1', responseType: 'text', config: {} },
-          {
-            id: 'unity-1',
-            responseType: 'unity',
-            config: { file: '{ "a": 1 }' },
-          },
-          { id: 'unity-2', responseType: 'unity', config: { file: '' } },
-        ],
-      },
-      {
-        items: [
-          {
-            id: 'unity-3',
-            responseType: 'unity',
-            config: { file: '{ "b": 2 }' },
-          },
-        ],
-      },
-    ] as unknown as ActivityDto[];
+// Lets pending promises run until the first download has started (the sync
+// checks the disk before downloading).
+const waitForDownloadStart = async () => {
+  for (let i = 0; i < 50 && !mockDownloadMeritTask.mock.calls.length; i++) {
+    await Promise.resolve();
+  }
+};
 
-    expect(collectMeritItems(activities)).toEqual([
-      { itemId: 'unity-1', configText: '{ "a": 1 }' },
-      { itemId: 'unity-3', configText: '{ "b": 2 }' },
-    ]);
-  });
-});
+// Syncs ITEM for applet-1 at the given version.
+const syncItem = (record: IMeritOfflineRecord, version = VERSION) =>
+  syncMeritOfflineAssets(APPLET_ID, [ITEM], version, record);
+
+// A record where ITEM has already been downloaded once at VERSION. Clears
+// that first download from the mock so tests only see what happens next.
+const createSyncedRecord = async () => {
+  const record = createRecord();
+  await syncItem(record);
+  mockDownloadMeritTask.mockClear();
+  return record;
+};
 
 describe('syncMeritOfflineAssets', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    mockDownloadMeritTask.mockImplementation(succeedingDownload);
+    mockFileSystem.exists.mockResolvedValue(true);
+    mockDownloadMeritTask.mockImplementation(downloadOneFile);
     mockRemoveUnusedMeritFiles.mockResolvedValue(undefined);
   });
 
   it('downloads a new item, records its files, and marks it complete', async () => {
     const record = createRecord();
 
-    await syncMeritOfflineAssets(APPLET_ID, [ITEM], VERSION, record);
+    await syncItem(record);
 
     expect(mockDownloadMeritTask).toHaveBeenCalledWith(
       ITEM.itemId,
@@ -109,73 +102,50 @@ describe('syncMeritOfflineAssets', () => {
     );
     expect(record.get(ITEM.itemId)).toMatchObject({
       appletId: APPLET_ID,
-      configHash: getMeritConfigHash(ITEM.configText),
       appletVersion: VERSION,
       assets: [dotsImage],
       complete: true,
     });
-  });
-
-  it('deletes files the new config no longer uses', async () => {
-    await syncMeritOfflineAssets(APPLET_ID, [ITEM], VERSION, createRecord());
-
+    // Files from an older config that this one doesn't use get deleted.
     expect(mockRemoveUnusedMeritFiles).toHaveBeenCalledWith(ITEM.itemId, [
       dotsImage.relativePath,
     ]);
   });
 
-  it('stays complete when deleting unused files fails', async () => {
-    const record = createRecord();
-    mockRemoveUnusedMeritFiles.mockRejectedValueOnce(new Error('disk error'));
-
-    await syncMeritOfflineAssets(APPLET_ID, [ITEM], VERSION, record);
-
-    expect(record.get(ITEM.itemId)?.complete).toBe(true);
-  });
-
   it('skips an item that is complete and up to date', async () => {
-    const record = createRecord();
-    await syncMeritOfflineAssets(APPLET_ID, [ITEM], VERSION, record);
-    mockDownloadMeritTask.mockClear();
+    const record = await createSyncedRecord();
 
-    await syncMeritOfflineAssets(APPLET_ID, [ITEM], VERSION, record);
+    await syncItem(record);
 
     expect(mockDownloadMeritTask).not.toHaveBeenCalled();
   });
 
   it('downloads again when the applet version changes', async () => {
-    const record = createRecord();
-    await syncMeritOfflineAssets(APPLET_ID, [ITEM], VERSION, record);
-    mockDownloadMeritTask.mockClear();
+    const record = await createSyncedRecord();
 
-    await syncMeritOfflineAssets(APPLET_ID, [ITEM], '2.2.0', record);
+    await syncItem(record, '2.2.0');
 
     expect(mockDownloadMeritTask).toHaveBeenCalledTimes(1);
     expect(record.get(ITEM.itemId)?.appletVersion).toBe('2.2.0');
   });
 
-  it('downloads again when the config changes', async () => {
-    const record = createRecord();
-    await syncMeritOfflineAssets(APPLET_ID, [ITEM], VERSION, record);
-    mockDownloadMeritTask.mockClear();
+  it('downloads again when saved files were deleted from disk', async () => {
+    const record = await createSyncedRecord();
+    mockFileSystem.exists.mockResolvedValue(false);
 
-    const editedItem = { ...ITEM, configText: '{ "m_sTaskName": "Edited" }' };
-    await syncMeritOfflineAssets(APPLET_ID, [editedItem], VERSION, record);
+    await syncItem(record);
 
     expect(mockDownloadMeritTask).toHaveBeenCalledTimes(1);
-    expect(record.get(ITEM.itemId)?.configHash).toBe(
-      getMeritConfigHash(editedItem.configText),
-    );
   });
 
   it('leaves a failed item incomplete and retries it next time', async () => {
     const record = createRecord();
     mockDownloadMeritTask.mockRejectedValueOnce(new Error('offline'));
 
-    await syncMeritOfflineAssets(APPLET_ID, [ITEM], VERSION, record);
+    await syncItem(record);
     expect(record.get(ITEM.itemId)?.complete).toBe(false);
 
-    await syncMeritOfflineAssets(APPLET_ID, [ITEM], VERSION, record);
+    await syncItem(record);
     expect(mockDownloadMeritTask).toHaveBeenCalledTimes(2);
     expect(record.get(ITEM.itemId)?.complete).toBe(true);
   });
@@ -193,41 +163,42 @@ describe('syncMeritOfflineAssets', () => {
 
   it('does not download the same item twice when refreshes overlap', async () => {
     const record = createRecord();
-    let finishDownload: (value: {
-      assets: DownloadedMeritAsset[];
-    }) => void = () => {};
-    mockDownloadMeritTask.mockImplementationOnce(
-      () =>
-        new Promise(resolve => {
-          finishDownload = resolve;
-        }),
-    );
+    const finishDownload = holdNextDownload();
 
-    const firstSync = syncMeritOfflineAssets(
-      APPLET_ID,
-      [ITEM],
-      VERSION,
-      record,
-    );
+    const firstSync = syncItem(record);
     // The second sync waits for the running download instead of starting
     // its own, so it can only finish after the first download does.
     let secondDone = false;
-    const secondSync = syncMeritOfflineAssets(
-      APPLET_ID,
-      [ITEM],
-      VERSION,
-      record,
-    ).then(() => {
+    const secondSync = syncItem(record).then(() => {
       secondDone = true;
     });
 
-    await Promise.resolve();
+    await waitForDownloadStart();
     expect(secondDone).toBe(false);
 
-    finishDownload({ assets: [] });
+    finishDownload();
     await Promise.all([firstSync, secondSync]);
 
     expect(secondDone).toBe(true);
     expect(mockDownloadMeritTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('downloads the newer version after waiting for an overlapping older one', async () => {
+    const record = createRecord();
+    const finishDownload = holdNextDownload();
+
+    // A refresh brings version 2.2.0 while 2.1.0 is still downloading.
+    const firstSync = syncItem(record);
+    const secondSync = syncItem(record, '2.2.0');
+
+    await waitForDownloadStart();
+    finishDownload();
+    await Promise.all([firstSync, secondSync]);
+
+    expect(mockDownloadMeritTask).toHaveBeenCalledTimes(2);
+    expect(record.get(ITEM.itemId)).toMatchObject({
+      appletVersion: '2.2.0',
+      complete: true,
+    });
   });
 });

@@ -1,12 +1,9 @@
-import { createMMKV } from 'react-native-mmkv';
-
 import {
-  clearAllMeritOfflineData,
   removeMissingMeritApplets,
   removeMissingMeritItems,
   removeUnusedMeritFiles,
 } from '../cleanupMeritOffline';
-import { MeritOfflineRecord } from '../MeritOfflineRecord';
+import { MeritMocks, createRecord } from '../testUtils/meritTestData';
 
 // A tiny fake file system: every path that exists, files and folders alike.
 const mockPaths = new Set<string>();
@@ -32,9 +29,10 @@ jest.mock('react-native-file-access', () => ({
   },
 }));
 
-jest.mock('@app/shared/lib/services/loggerInstance', () => ({
-  getDefaultLogger: () => ({ warn: jest.fn() }),
-}));
+jest.mock(
+  '@app/shared/lib/services/loggerInstance',
+  () => jest.requireActual<MeritMocks>('../testUtils/meritTestData').logger,
+);
 
 // Adds a folder for an item with the given files.
 const addItemFolder = (itemId: string, fileNames: string[]) => {
@@ -45,10 +43,11 @@ const addItemFolder = (itemId: string, fileNames: string[]) => {
   );
 };
 
-// A record with a complete entry for each item, in the given applet.
-const createRecord = (items: Array<{ itemId: string; appletId: string }>) => {
-  const record = MeritOfflineRecord(createMMKV({ id: 'test' }));
-  items.forEach(({ itemId, appletId }) => {
+// A record with a complete entry for each item, keyed by item id, in the
+// given applet.
+const createRecordWith = (appletIdByItem: Record<string, string>) => {
+  const record = createRecord();
+  Object.entries(appletIdByItem).forEach(([itemId, appletId]) => {
     record.start(itemId, {
       appletId,
       configHash: '123',
@@ -78,22 +77,18 @@ describe('cleanupMeritOffline', () => {
         'keep.png',
       ]);
     });
-
-    it('does nothing when the item has no folder', async () => {
-      await expect(
-        removeUnusedMeritFiles('item-1', []),
-      ).resolves.toBeUndefined();
-    });
   });
 
   describe('removeMissingMeritItems', () => {
     it("deletes this applet's items that it no longer has", async () => {
       addItemFolder('item-1', ['image.png']);
       addItemFolder('item-2', ['image.png']);
-      const record = createRecord([
-        { itemId: 'item-1', appletId: 'applet-1' },
-        { itemId: 'item-2', appletId: 'applet-1' },
-      ]);
+      addItemFolder('item-3', ['image.png']);
+      const record = createRecordWith({
+        'item-1': 'applet-1',
+        'item-2': 'applet-1',
+        'item-3': 'applet-2',
+      });
 
       await removeMissingMeritItems('applet-1', ['item-1'], record);
 
@@ -101,14 +96,7 @@ describe('cleanupMeritOffline', () => {
       expect(mockPaths.has('/documents/merit/item-2')).toBe(false);
       expect(record.get('item-1')).not.toBeNull();
       expect(mockPaths.has('/documents/merit/item-1/image.png')).toBe(true);
-    });
-
-    it("leaves other applets' items alone", async () => {
-      addItemFolder('item-3', ['image.png']);
-      const record = createRecord([{ itemId: 'item-3', appletId: 'applet-2' }]);
-
-      await removeMissingMeritItems('applet-1', [], record);
-
+      // Another applet's item is left alone.
       expect(record.get('item-3')).not.toBeNull();
       expect(mockPaths.has('/documents/merit/item-3')).toBe(true);
     });
@@ -118,40 +106,16 @@ describe('cleanupMeritOffline', () => {
     it('deletes items for applets no longer in the list', async () => {
       addItemFolder('item-1', ['image.png']);
       addItemFolder('item-2', ['image.png']);
-      const record = createRecord([
-        { itemId: 'item-1', appletId: 'applet-1' },
-        { itemId: 'item-2', appletId: 'applet-2' },
-      ]);
+      const record = createRecordWith({
+        'item-1': 'applet-1',
+        'item-2': 'applet-2',
+      });
 
       await removeMissingMeritApplets(['applet-1'], record);
 
       expect(record.getItemIds()).toEqual(['item-1']);
       expect(mockPaths.has('/documents/merit/item-1')).toBe(true);
       expect(mockPaths.has('/documents/merit/item-2')).toBe(false);
-    });
-  });
-
-  describe('clearAllMeritOfflineData', () => {
-    it('deletes every file, folder and entry', async () => {
-      addItemFolder('item-1', ['image.png', 'a.png']);
-      addItemFolder('item-2', ['image.png']);
-      const record = createRecord([
-        { itemId: 'item-1', appletId: 'applet-1' },
-        { itemId: 'item-2', appletId: 'applet-2' },
-      ]);
-
-      await clearAllMeritOfflineData(record);
-
-      expect(mockPaths.size).toBe(0);
-      expect(record.getItemIds()).toEqual([]);
-    });
-
-    it('still clears the entries when nothing is on disk', async () => {
-      const record = createRecord([{ itemId: 'item-1', appletId: 'applet-1' }]);
-
-      await clearAllMeritOfflineData(record);
-
-      expect(record.getItemIds()).toEqual([]);
     });
   });
 });

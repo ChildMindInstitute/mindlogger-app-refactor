@@ -1,10 +1,14 @@
+import { Platform } from 'react-native';
+
 import { renderHook, act } from '@testing-library/react-native';
 
 import {
   CONFIG_LOAD_TIMEOUT_MS,
+  LOAD_CONFIG_RETRY_INTERVAL_MS,
   REMOUNT_RESET_DELAY_MS,
   REMOUNT_TRANSITION_WAIT_MS,
 } from '../../constants';
+import { OfflineResourceLinks } from '../../offline/buildOfflineResourceLinks';
 import { RN2UMessage } from '../../types/unityMessage';
 import { useUnityLifecycle } from '../useUnityLifecycle';
 
@@ -89,10 +93,11 @@ const advance = async (ms: number) => {
   await flushPromises();
 };
 
-const renderLifecycle = () =>
+const renderLifecycle = (offlineResourceLinks?: OfflineResourceLinks) =>
   renderHook(() =>
     useUnityLifecycle({
       payloadFile: 'config.json',
+      offlineResourceLinks,
       onResponse: jest.fn(),
       onError: jest.fn(),
     }),
@@ -202,5 +207,81 @@ describe('useUnityLifecycle stale frame cover (M2-11244)', () => {
 
     expect(result.current.showErrorModal).toBe(true);
     expect(result.current.isStaleFrameCovered).toBe(true);
+  });
+});
+
+describe('useUnityLifecycle offline resources (M2-11274)', () => {
+  const links: OfflineResourceLinks = {
+    m_listOfflineResourceLinks: [
+      {
+        m_resourceSetType: 4,
+        m_sResourceSetName: 'Maske',
+        m_sResourcePath: '/documents/merit/item-1/111.png',
+        m_sResourceName: '0 New Mask',
+        m_sAudioResourceLink: '/documents/merit/item-1/222.mp3',
+      },
+    ],
+  };
+
+  // The keys sent to Unity, in order.
+  const sentKeys = () =>
+    mockSendMessageToUnity.mock.calls.map(
+      ([message]: [RN2UMessage]) => message.m_sKey,
+    );
+
+  // Unity doesn't reply to the offline message, so leave it pending.
+  const respondLikeOfflineUnity = (message: RN2UMessage) =>
+    message.m_sKey === 'OfflineURL_DataRecieved'
+      ? new Promise(() => {})
+      : respondLikeUnity(message);
+
+  const startUnity = async () => {
+    act(() => {
+      mockHandlers.UnityStarted({ m_sKey: 'UnityStarted' });
+    });
+    await flushPromises();
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    configResponse = 'ack';
+    mockSendMessageToUnity.mockImplementation(respondLikeOfflineUnity);
+    resetEngine();
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  test('sends the file list before the config, without waiting for a reply', async () => {
+    renderLifecycle(links);
+    await startUnity();
+
+    expect(sentKeys()).toEqual(['OfflineURL_DataRecieved', 'LoadConfigFile']);
+    expect(mockSendMessageToUnity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        m_sKey: 'OfflineURL_DataRecieved',
+        m_sAdditionalInfo: JSON.stringify(links),
+      }),
+    );
+  });
+
+  test('on Android, resends the file list before every LoadConfigFile retry', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    configResponse = 'hang';
+
+    renderLifecycle(links);
+    await startUnity();
+    // The first LoadConfigFile isn't acknowledged, so it's sent again.
+    await advance(LOAD_CONFIG_RETRY_INTERVAL_MS);
+
+    expect(sentKeys()).toEqual([
+      'OfflineURL_DataRecieved',
+      'LoadConfigFile',
+      'OfflineURL_DataRecieved',
+      'LoadConfigFile',
+    ]);
   });
 });

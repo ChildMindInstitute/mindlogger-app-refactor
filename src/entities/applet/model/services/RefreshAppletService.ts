@@ -46,12 +46,27 @@ import {
 import { RefreshDataCollector } from './RefreshDataCollector';
 import { RefreshOptimization } from './RefreshOptimization';
 
+/**
+ * Marks an applet's base info as out of date after a refresh, so it's
+ * fetched again the next time the applet is opened online (M2-8151).
+ *
+ * It's kept rather than deleted: deleting it meant an applet couldn't be
+ * opened offline until it had been opened online again, because the
+ * activity list waits for this data (M2-11274).
+ */
+const markAppletBaseInfoStale = (queryClient: QueryClient, appletId: string) =>
+  queryClient.invalidateQueries({
+    exact: true,
+    queryKey: getAppletBaseInfoKey(appletId),
+  });
+
 export class RefreshAppletService implements IRefreshAppletService {
   private queryClient: QueryClient;
   private logger: ILogger;
   private showWrongUrlLogs: boolean;
   private refreshDataCollector: IRefreshDataCollector;
   private appletProgressSyncService: IAppletProgressSyncService;
+  private appletService: IAppletService;
 
   constructor(
     queryClient: QueryClient,
@@ -69,6 +84,7 @@ export class RefreshAppletService implements IRefreshAppletService {
       eventsService,
     );
     this.appletProgressSyncService = appletProgressSyncService;
+    this.appletService = appletService;
   }
 
   private isUrlValid = (url: string): boolean => {
@@ -92,10 +108,31 @@ export class RefreshAppletService implements IRefreshAppletService {
   }
 
   private resetAppletBaseInfoQuery(appletId: string) {
-    this.queryClient.removeQueries({
-      exact: true,
-      queryKey: getAppletBaseInfoKey(appletId),
-    });
+    // Fire and forget: this only flags the data. If the applet screen is open
+    // it refetches in the background; nothing here needs to wait for that.
+    markAppletBaseInfoStale(this.queryClient, appletId).catch(error =>
+      this.logger.warn(
+        `[RefreshAppletService.resetAppletBaseInfoQuery]: Failed for applet ${appletId}: ${error}`,
+      ),
+    );
+  }
+
+  // Fetches an applet's base info in the background and saves it where the
+  // applet screen reads it (useBaseInfo), so the applet can open offline even
+  // if it was never opened online. The refresh doesn't wait for it. If the
+  // fetch fails, any saved copy is kept but marked out of date, as before.
+  private fetchAppletBaseInfoInBackground(appletId: string) {
+    this.appletService
+      .getAppletBaseInfo({ appletId })
+      .then(response => {
+        this.queryClient.setQueryData(getAppletBaseInfoKey(appletId), response);
+      })
+      .catch(error => {
+        this.logger.warn(
+          `[RefreshAppletService.fetchAppletBaseInfoInBackground]: Failed for applet ${appletId}: ${error}`,
+        );
+        this.resetAppletBaseInfoQuery(appletId);
+      });
   }
 
   private resetAppletDetailsQuery(appletId: string) {
@@ -186,7 +223,8 @@ export class RefreshAppletService implements IRefreshAppletService {
   private refreshAppletCaches(
     appletInternalDtos: CollectAppletInternalsResult,
   ) {
-    this.resetAppletBaseInfoQuery(appletInternalDtos.appletId);
+    // The applet changed, so get its base info fresh (M2-8151).
+    this.fetchAppletBaseInfoInBackground(appletInternalDtos.appletId);
     this.resetAppletDetailsQuery(appletInternalDtos.appletId);
 
     for (const activityDto of appletInternalDtos.activities) {
@@ -270,7 +308,16 @@ export class RefreshAppletService implements IRefreshAppletService {
       `[RefreshAppletService.partialRefresh]: Skip refresh for Applet "${appletDto.displayName}|${appletDto.id}" as to versions are the same`,
     );
 
-    this.resetAppletBaseInfoQuery(appletDto.id);
+    // Keep a saved copy, marked out of date (M2-8151). Fetch one if there's
+    // none, e.g. the applet hasn't been opened since login, or an older app
+    // version deleted it on refresh.
+    if (
+      getDataFromQuery(getAppletBaseInfoKey(appletDto.id), this.queryClient)
+    ) {
+      this.resetAppletBaseInfoQuery(appletDto.id);
+    } else {
+      this.fetchAppletBaseInfoInBackground(appletDto.id);
+    }
 
     const assignmentsResponse =
       allAppletAssignments.appletAssignments[appletDto.id];

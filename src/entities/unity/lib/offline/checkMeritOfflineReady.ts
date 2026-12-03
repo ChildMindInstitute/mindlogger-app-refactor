@@ -1,8 +1,18 @@
 /**
- * Checks, right before a MERIT task opens, whether everything it needs is on
- * the device. This is a quick local check (no network): it compares the saved
- * entry with what the task expects and makes sure each file still exists,
- * since the OS or the user can delete files after they were downloaded.
+ * Checks, right before a MERIT task opens, whether every file its config needs
+ * is on the device. It doesn't read the config's file list again (the config
+ * is a few hundred KB); it checks the saved download record in four steps:
+ *
+ * 1. Is there a record for this task?           no -> "not-downloaded"
+ * 2. Did that download finish? ("complete" is
+ *    only set once every file downloaded)       no -> "incomplete"
+ * 3. Was it made from this exact config and
+ *    applet version? (fingerprint + version)    no -> "outdated"
+ * 4. Are the recorded files still on the phone?  no -> "missing-files"
+ *
+ * Steps 2 and 3 together prove every file in the current config was
+ * downloaded; step 4 catches files deleted afterwards. If all pass, it returns
+ * the record so the file list for Unity can be built from it. No network.
  */
 import { FileSystem } from 'react-native-file-access';
 
@@ -27,7 +37,9 @@ export type MeritOfflineCheckResult =
 
 /**
  * Returns the saved entry if the task can run offline, or why it can't.
- * `configText` is the Unity item's `config.file`, the same text sent to Unity.
+ * `configText` is the config Unity will load (a resumed activity's may be
+ * older than the current version); `appletVersion` is from the cached applet
+ * details.
  */
 export const checkMeritOfflineReady = async (
   itemId: string,
@@ -36,17 +48,19 @@ export const checkMeritOfflineReady = async (
 ): Promise<MeritOfflineCheckResult> => {
   const entry = record.get(itemId);
 
-  // Nothing saved for this item.
+  // Step 1: nothing saved for this item.
   if (!entry) {
     return { ready: false, reason: 'not-downloaded' };
   }
 
-  // A download began but some files never arrived.
+  // Step 2: a download began but some files never arrived.
   if (!entry.complete) {
     return { ready: false, reason: 'incomplete' };
   }
 
-  // The activity changed since we downloaded it.
+  // Step 3: the files are for a different config or applet version, e.g.
+  // the applet changed since we downloaded, or a resumed activity runs an
+  // older config than the files were downloaded for.
   if (
     entry.configHash !== getMeritConfigHash(expected.configText) ||
     entry.appletVersion !== expected.appletVersion
@@ -54,8 +68,8 @@ export const checkMeritOfflineReady = async (
     return { ready: false, reason: 'outdated' };
   }
 
-  // Make sure every file is still on disk. Several resources can share one
-  // file, so check each path only once.
+  // Step 4: make sure every file is still on disk. Several resources can
+  // share one file, so check each path only once.
   const paths = [...new Set(entry.assets.map(asset => asset.relativePath))];
   const existence = await Promise.all(
     paths.map(path => FileSystem.exists(toAbsolutePath(path))),

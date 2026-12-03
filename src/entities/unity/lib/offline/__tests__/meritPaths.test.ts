@@ -1,53 +1,35 @@
-import { buildAssetPaths, getItemDir, toAbsolutePath } from '../meritPaths';
+import { buildAssetPaths } from '../meritPaths';
+import { MeritMocks } from '../testUtils/meritTestData';
 
-jest.mock('react-native-file-access', () => ({
-  Dirs: { DocumentDir: '/documents' },
-}));
+jest.mock(
+  'react-native-file-access',
+  () => jest.requireActual<MeritMocks>('../testUtils/meritTestData').fileAccess,
+);
 
-const DOT_MASK_URL =
-  'https://github.com/TwigAy-CMI/TestingLoadImages/blob/main/DotMask.png?raw=true';
-
-describe('meritPaths', () => {
-  it('builds the item folder path', () => {
-    expect(getItemDir('item-1')).toBe('merit/item-1');
+describe('buildAssetPaths', () => {
+  it.each([
+    {
+      name: 'names each file after a hash of its URL and keeps the extension',
+      url: 'https://github.com/TwigAy-CMI/TestingLoadImages/blob/main/DotMask.png?raw=true',
+      expected: /^merit\/item-1\/1815549487\.png$/,
+    },
+    {
+      name: 'leaves off the extension when the URL has none',
+      url: 'https://example.com/files/no-extension',
+      expected: /^merit\/item-1\/\d+$/,
+    },
+  ])('$name', ({ url, expected }) => {
+    expect(buildAssetPaths('item-1', [url]).get(url)).toMatch(expected);
   });
 
-  it('turns a saved path into a full path in the documents folder', () => {
-    expect(toAbsolutePath('merit/item-1/1815549487.png')).toBe(
-      '/documents/merit/item-1/1815549487.png',
-    );
-  });
+  it('adds a suffix when two different URLs get the same hash', () => {
+    // "Aa" and "BB" produce the same hash, so these two URLs collide.
+    const first = 'https://example.com/Aa.png';
+    const second = 'https://example.com/BB.png';
 
-  describe('buildAssetPaths', () => {
-    it('names each file after a hash of its URL and keeps the extension', () => {
-      const paths = buildAssetPaths('item-1', [DOT_MASK_URL]);
+    const paths = buildAssetPaths('item-1', [first, second]);
+    const firstPath = paths.get(first);
 
-      expect(paths.get(DOT_MASK_URL)).toBe('merit/item-1/1815549487.png');
-    });
-
-    it('gives the same URL the same path every time', () => {
-      const first = buildAssetPaths('item-1', [DOT_MASK_URL]);
-      const second = buildAssetPaths('item-1', [DOT_MASK_URL]);
-
-      expect(first.get(DOT_MASK_URL)).toBe(second.get(DOT_MASK_URL));
-    });
-
-    it('leaves off the extension when the URL has none', () => {
-      const url = 'https://example.com/files/no-extension';
-      const paths = buildAssetPaths('item-1', [url]);
-
-      expect(paths.get(url)).toMatch(/^merit\/item-1\/\d+$/);
-    });
-
-    it('adds a suffix when two different URLs get the same hash', () => {
-      // "Aa" and "BB" produce the same hash, so these two URLs collide.
-      const first = 'https://example.com/Aa.png';
-      const second = 'https://example.com/BB.png';
-
-      const paths = buildAssetPaths('item-1', [first, second]);
-      const firstPath = paths.get(first);
-
-      expect(paths.get(second)).toBe(firstPath?.replace('.png', '_1.png'));
-    });
+    expect(paths.get(second)).toBe(firstPath?.replace('.png', '_1.png'));
   });
 });

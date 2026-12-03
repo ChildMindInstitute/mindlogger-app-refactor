@@ -1,15 +1,9 @@
 /**
- * Keeps track of what's been downloaded for each MERIT item, so we know
- * whether a task can run offline and whether its files are out of date.
+ * Keeps track of what's been downloaded for each MERIT item (saved in MMKV),
+ * so we know whether a task can run offline and whether its files are out of
+ * date. A download goes start -> addAsset (per file) -> markComplete.
  *
- * One entry per MERIT item, saved as JSON under the item's id. The files
- * themselves live on disk (see meritPaths.ts); this only stores where they
- * are and what they were downloaded from.
- *
- * A download goes:
- *   start(itemId, ...)     -> fresh entry, no files, not complete
- *   addAsset(itemId, ...)  -> called once per file as it finishes
- *   markComplete(itemId)   -> every file is in, the task can run offline
+ * See unity/README.md, "Offline MERIT tasks" -> "Download record".
  */
 import { MMKV } from 'react-native-mmkv';
 
@@ -22,8 +16,9 @@ import {
   MeritOfflineSource,
 } from './IMeritOfflineRecord';
 
-// A short fingerprint of a config's text, so we can tell when it changes
-// without storing the whole config. Same text always gives the same hash.
+// A short fingerprint of a config's text, so we can tell which exact config
+// files were downloaded for without storing the whole config. Same text always
+// gives the same fingerprint.
 export const getMeritConfigHash = (configText: string) =>
   String(getStringHashCode(configText));
 
@@ -93,7 +88,7 @@ export function MeritOfflineRecord(storage: MMKV): IMeritOfflineRecord {
     return storage.getAllKeys();
   }
 
-  // Forgets every item, e.g. on logout.
+  // Forgets every item, e.g. when a different user logs in.
   function clear() {
     storage.clearAll();
   }

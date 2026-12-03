@@ -1,16 +1,9 @@
 /**
- * Where MERIT offline files live on the device.
+ * Where MERIT offline files live on the device:
+ * <documents>/merit/<item id>/<hash of url>.<ext>. Paths are stored relative
+ * to the documents folder and made full only when needed.
  *
- * Files go in the app's documents folder (not the cache folder, which iOS can
- * clear at any time), one folder per MERIT item:
- *
- *   <documents>/merit/<item id>/<hash of url>.png
- *   <documents>/merit/<item id>/<hash of url>.mp3
- *
- * We store paths relative to the documents folder (e.g.
- * "merit/<item id>/1815549487.png") and only turn them into full paths when
- * needed, because on iOS the documents folder's full path can change when the
- * app updates.
+ * See unity/README.md, "Offline MERIT tasks" -> "Where files are stored".
  */
 import { Dirs } from 'react-native-file-access';
 
@@ -44,7 +37,7 @@ const getExtension = (url: string): string => {
  * is saved at "merit/<item id>/1815549487.png".
  *
  * Names come from a hash of the URL, so the same config always gives the same
- * paths. That's what lets an interrupted download pick up where it left off.
+ * paths: a re-download replaces the old copy instead of leaving a duplicate.
  *
  * The hash squeezes any URL into a number below about 2 billion, so two
  * different URLs can (very rarely) get the same number. If that happens, the

@@ -1,15 +1,11 @@
 /**
- * Runs right before a MERIT task opens and makes sure its files are on the
- * device, so Unity never has to download anything.
+ * Runs right before a MERIT task opens and checks whether its files are on
+ * the device: "ready" (send Unity the file list), "not-ready" (open Unity
+ * without the list and, if online and the files aren't just outdated,
+ * download in the background), or "skipped" if we can't tell what the task
+ * needs.
  *
- *   files ready                  -> "ready", with the links to send Unity
- *   not ready, online            -> download now, then check again
- *   not ready, offline           -> "unavailable" (show the error modal)
- *   missing item id or version   -> "skipped" (open Unity as before)
- *
- * Normally refresh has already downloaded everything and this is a quick local
- * check. It only downloads when files are missing or out of date, e.g. the app
- * was closed mid-download.
+ * See unity/README.md, "Offline MERIT tasks" -> "When a task opens".
  */
 import { getDefaultLogger } from '@app/shared/lib/services/loggerInstance';
 import { isAppOnline } from '@app/shared/lib/utils/networkHelpers';
@@ -26,8 +22,9 @@ import { syncMeritOfflineAssets } from './syncMeritOfflineAssets';
 export type MeritOfflinePreparation =
   // Every file is on the device; send these links to Unity.
   | { status: 'ready'; links: OfflineResourceLinks }
-  // Files are missing and we can't download them (offline, or it failed).
-  | { status: 'unavailable' }
+  // Some files are missing. Unity opens without the list and handles it:
+  // it loads from the web, or shows its own error if offline.
+  | { status: 'not-ready' }
   // We don't have what we need to check (no item id, config or applet
   // version), so open Unity the way it worked before offline support.
   | { status: 'skipped' };
@@ -59,56 +56,47 @@ export const prepareMeritOffline = async (
 
   // Without these we can't tell what the task needs or whether it's current.
   if (!itemId || !appletVersion || !configText) {
-    logger.warn(
-      `[prepareMeritOffline] Skipped: missing ${!itemId ? 'item id' : !appletVersion ? 'applet version' : 'config'}`,
-    );
+    const missing = [
+      !itemId && 'item id',
+      !appletVersion && 'applet version',
+      !configText && 'config',
+    ].filter(Boolean);
+    logger.warn(`[prepareMeritOffline] Skipped: missing ${missing.join(', ')}`);
     return { status: 'skipped' };
   }
 
   const expected = { configText, appletVersion };
 
   // Usually refresh already downloaded everything.
-  const firstCheck = await checkMeritOfflineReady(itemId, expected, record);
-  if (firstCheck.ready) {
+  const check = await checkMeritOfflineReady(itemId, expected, record);
+  if (check.ready) {
     return {
       status: 'ready',
-      links: buildOfflineResourceLinks(firstCheck.entry),
+      links: buildOfflineResourceLinks(check.entry),
     };
   }
 
   logger.log(
-    `[prepareMeritOffline] Item ${itemId} not ready (${firstCheck.reason})`,
+    `[prepareMeritOffline] Item ${itemId} not ready (${check.reason})`,
   );
 
-  // Offline: nothing we can do, Unity would have nothing to load.
-  if (!(await isOnline())) {
-    return { status: 'unavailable' };
+  // Download what's missing in the background so the task is ready offline
+  // next time. Unity doesn't wait for it: it loads from the web this time.
+  // Not for "outdated": the files are for a different config or version, and
+  // refresh keeps them current. A resumed activity runs an older config, and
+  // downloading that would replace the current files.
+  if (check.reason !== 'outdated' && (await isOnline())) {
+    syncMeritOfflineAssets(
+      appletId,
+      [{ itemId, configText }],
+      appletVersion,
+      record,
+    ).catch(error =>
+      logger.warn(
+        `[prepareMeritOffline] Background download failed for item ${itemId}: ${error}`,
+      ),
+    );
   }
 
-  // Files were deleted from a finished download. Forget the entry so the sync
-  // below doesn't think it's up to date; files still on disk are reused.
-  if (firstCheck.reason === 'missing-files') {
-    record.remove(itemId);
-  }
-
-  // Online: download what's missing now, then check again.
-  await syncMeritOfflineAssets(
-    appletId,
-    [{ itemId, configText }],
-    appletVersion,
-    record,
-  );
-
-  const secondCheck = await checkMeritOfflineReady(itemId, expected, record);
-  if (secondCheck.ready) {
-    return {
-      status: 'ready',
-      links: buildOfflineResourceLinks(secondCheck.entry),
-    };
-  }
-
-  logger.warn(
-    `[prepareMeritOffline] Item ${itemId} still not ready after download (${secondCheck.reason})`,
-  );
-  return { status: 'unavailable' };
+  return { status: 'not-ready' };
 };

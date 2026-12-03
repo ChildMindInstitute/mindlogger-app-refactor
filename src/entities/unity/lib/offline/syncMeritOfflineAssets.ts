@@ -3,18 +3,21 @@
  * refresh, in the background, so the refresh itself never waits on it.
  *
  * For each MERIT item:
- *   - already downloaded, same config and applet version -> skip
+ *   - ready (checkMeritOfflineReady: complete, same config and applet version,
+ *     files on disk) -> skip
  *   - otherwise -> download its files, recording each one as it finishes,
  *     then mark it complete and delete files an older config used that this
  *     one doesn't
  *
- * A failed download is logged and left incomplete; the next refresh tries
- * again, and only fetches the files that are still missing.
+ * A failed download is logged and left incomplete; the next refresh downloads
+ * the whole item again. Files deleted from a finished download are fetched
+ * again the same way.
  */
 import { ActivityDto } from '@app/shared/api/services/IActivityService';
 import { getDefaultLogger } from '@app/shared/lib/services/loggerInstance';
 import { ILogger } from '@app/shared/lib/types/logger';
 
+import { checkMeritOfflineReady } from './checkMeritOfflineReady';
 import { removeUnusedMeritFiles } from './cleanupMeritOffline';
 import { downloadMeritTask } from './downloadMeritTask';
 import { IMeritOfflineRecord, MeritOfflineSource } from './IMeritOfflineRecord';
@@ -43,23 +46,6 @@ export const collectMeritItems = (
         : [],
     ),
   );
-
-// True if the saved download is finished and matches the current config and
-// applet version, so there's nothing to do.
-const isUpToDate = (
-  record: IMeritOfflineRecord,
-  itemId: string,
-  configHash: string,
-  appletVersion: string,
-) => {
-  const entry = record.get(itemId);
-  return (
-    !!entry &&
-    entry.complete &&
-    entry.configHash === configHash &&
-    entry.appletVersion === appletVersion
-  );
-};
 
 // Downloads one item's files and records the result. Never throws.
 const downloadItem = async (
@@ -109,17 +95,30 @@ export const syncMeritOfflineAssets = async (
   const logger = getDefaultLogger();
 
   for (const { itemId, configText } of items) {
-    const configHash = getMeritConfigHash(configText);
-
-    // Nothing to do if it's already downloaded and current.
-    if (isUpToDate(record, itemId, configHash, appletVersion)) {
-      continue;
+    // Wait for any download of this item that's already running, then check
+    // whether one is still needed (the running one may have been for an older
+    // applet version). The check reads the disk, so another sync could start
+    // this item meanwhile: only decide once nothing is running.
+    let isReady = false;
+    for (;;) {
+      const running = inFlightDownloads.get(itemId);
+      if (running) {
+        await running;
+        continue;
+      }
+      const check = await checkMeritOfflineReady(
+        itemId,
+        { configText, appletVersion },
+        record,
+      );
+      if (!inFlightDownloads.has(itemId)) {
+        isReady = check.ready;
+        break;
+      }
     }
 
-    // This item is already downloading: wait for that instead.
-    const running = inFlightDownloads.get(itemId);
-    if (running) {
-      await running;
+    // Nothing to do if it's already downloaded, current and on disk.
+    if (isReady) {
       continue;
     }
 
@@ -127,7 +126,7 @@ export const syncMeritOfflineAssets = async (
       record,
       itemId,
       configText,
-      { appletId, configHash, appletVersion },
+      { appletId, configHash: getMeritConfigHash(configText), appletVersion },
       logger,
     ).finally(() => inFlightDownloads.delete(itemId));
 

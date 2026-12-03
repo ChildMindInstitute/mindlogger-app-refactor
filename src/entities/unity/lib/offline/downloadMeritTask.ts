@@ -1,16 +1,9 @@
 /**
  * Downloads every image/audio file a MERIT task's config points to, so the
- * task can run offline.
+ * task can run offline: parse the config, then download the files in groups
+ * of 4. Every run downloads every file; a file already on disk is replaced.
  *
- * The config itself isn't downloaded: it arrives inline in the activity data
- * (the Unity item's `config.file` holds the config text), which the app
- * already keeps offline and sends to Unity in LoadConfigFile.
- *
- * Step 1: parse the config into the list of files to download.
- * Step 2: download the files in groups of 4, skipping any already on disk.
- *
- * Safe to interrupt: files that finished stay on disk, so the next run only
- * fetches what's missing.
+ * The config itself isn't downloaded: it's already part of the activity data.
  */
 import { FileSystem } from 'react-native-file-access';
 
@@ -44,8 +37,8 @@ export type DownloadMeritTaskResult = {
 };
 
 type DownloadMeritTaskOptions = {
-  // Called after each file is saved (or found already on disk), so the caller
-  // can record progress as it goes.
+  // Called after each file is saved, so the caller can record progress as it
+  // goes.
   onAssetSaved?: (asset: DownloadedMeritAsset) => void;
 };
 
@@ -100,11 +93,10 @@ export const downloadMeritTask = async (
   const saveUrl = async (url: string) => {
     const absolutePath = toAbsolutePath(pathFor(url));
 
-    // Skip the download if a previous run already saved this file. GitHub
-    // page links are rewritten to the raw file first, the same way Unity does.
-    if (!(await FileSystem.exists(absolutePath))) {
-      await downloadFile(toDownloadUrl(url), absolutePath);
-    }
+    // Always download: a file may have changed at the same URL. downloadFile
+    // replaces any old copy safely. GitHub page links are rewritten to the raw
+    // file first, the same way Unity does.
+    await downloadFile(toDownloadUrl(url), absolutePath);
 
     // Let the caller record each resource that uses this file.
     parsedAssets
@@ -127,7 +119,7 @@ export const downloadMeritTask = async (
   }
 
   // If anything failed, log each error and fail the whole task. The next run
-  // will only retry the missing files.
+  // tries the whole task again.
   if (errors.length > 0) {
     errors.forEach(error => logger.warn(String(error)));
     throw new Error(

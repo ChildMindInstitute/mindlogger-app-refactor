@@ -1,25 +1,18 @@
 import { DownloadedMeritAsset } from './downloadMeritTask';
 
-// Where a download came from: the applet it belongs to, plus a fingerprint of
-// the config text and the applet version it was made from.
+// Where a download came from: the applet it belongs to, the exact config and
+// the applet version it was made from.
 export type MeritOfflineSource = {
   appletId: string;
-  // Hash of the config text (see getMeritConfigHash). The config is a few
-  // hundred KB, so we keep a short fingerprint instead of the text itself.
+  // Fingerprint of the config text (see getMeritConfigHash). The version alone
+  // isn't enough: a resumed activity keeps running the config from when it
+  // was started, which can be older than the current applet version.
   configHash: string;
   appletVersion: string;
 };
 
-// What we've downloaded for one MERIT item, e.g.
-// {
-//   appletId: "<applet id>",
-//   configHash: "1203948571",
-//   appletVersion: "2.1.0",
-//   assets: [{ resourceSetName: "Maske", resourceName: "0 New Mask",
-//              kind: "image", relativePath: "merit/<item id>/1815549487.png",
-//              ... }],
-//   complete: true,
-// }
+// What we've downloaded for one MERIT item. See unity/README.md, "Offline
+// MERIT tasks" -> "Download record" for an example.
 export type MeritOfflineEntry = MeritOfflineSource & {
   // Each file saved so far, added one at a time as downloads finish.
   assets: DownloadedMeritAsset[];
@@ -27,6 +20,7 @@ export type MeritOfflineEntry = MeritOfflineSource & {
   complete: boolean;
 };
 
+// What the download record can do. MeritOfflineRecord is the real one, saved in MMKV.
 export type IMeritOfflineRecord = {
   get: (itemId: string) => MeritOfflineEntry | null;
   start: (itemId: string, source: MeritOfflineSource) => void;

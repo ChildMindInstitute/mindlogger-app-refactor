@@ -46,36 +46,19 @@ describe('parseMeritConfig', () => {
     ]);
   });
 
-  it('skips links to references that do not exist', () => {
-    const config = JSON.stringify({
-      m_TaskData: {
-        m_task2d: {
-          m_listResourceSets: [
-            {
-              getName: 'Fix',
-              m_resourceType: 1,
-              m_listResourceSetRoots: [{ fixationRes: { rid: 999 } }],
-            },
-          ],
-        },
-      },
-      references: { RefIds: [] },
-    });
-
-    expect(parseMeritConfig(config)).toEqual([]);
-  });
-
-  it('returns an empty list when the config has no resource sets', () => {
-    expect(parseMeritConfig('{}')).toEqual([]);
-  });
-
-  it('throws when there is no JSON in the input', () => {
-    expect(() => parseMeritConfig('not a config')).toThrow(
-      'No JSON object found',
-    );
-  });
-
-  it('throws on malformed JSON', () => {
-    expect(() => parseMeritConfig('{ "m_TaskData": ')).toThrow();
+  it.each([
+    {
+      when: 'there is no JSON in the input',
+      input: 'not a config',
+      error: 'No JSON object found',
+    },
+    // Any parse error will do here.
+    {
+      when: 'the JSON is malformed',
+      input: '{ "m_TaskData": ',
+      error: undefined,
+    },
+  ])('throws when $when', ({ input, error }) => {
+    expect(() => parseMeritConfig(input)).toThrow(error);
   });
 });

@@ -1,44 +1,37 @@
-import { createMMKV } from 'react-native-mmkv';
-
 import { checkMeritOfflineReady } from '../checkMeritOfflineReady';
-import { DownloadedMeritAsset } from '../downloadMeritTask';
-import { MeritOfflineRecord, getMeritConfigHash } from '../MeritOfflineRecord';
+import { getMeritConfigHash } from '../MeritOfflineRecord';
+import {
+  MeritMocks,
+  createRecord,
+  dotsImage,
+  mockFileSystem,
+} from '../testUtils/meritTestData';
 
-const mockExists = jest.fn();
-jest.mock('react-native-file-access', () => ({
-  Dirs: { DocumentDir: '/documents' },
-  FileSystem: {
-    exists: (...args: unknown[]): unknown => mockExists(...args),
-  },
-}));
+jest.mock(
+  'react-native-file-access',
+  () => jest.requireActual<MeritMocks>('../testUtils/meritTestData').fileAccess,
+);
 
 const ITEM_ID = 'item-1';
-const EXPECTED = {
-  configText: '{ "m_sTaskName": "MiniTask" }',
+const CONFIG = '{ "m_sTaskName": "MiniTask" }';
+const SOURCE = {
+  appletId: 'applet-1',
+  configHash: getMeritConfigHash(CONFIG),
   appletVersion: '2.1.0',
 };
+// What the task about to open expects: the config the files came from.
+const EXPECTED = { configText: CONFIG, appletVersion: SOURCE.appletVersion };
 
-const dotsImage: DownloadedMeritAsset = {
-  resourceSetType: 4,
-  resourceSetName: 'Maske',
-  resourceName: 'Dots',
-  kind: 'image',
-  url: 'https://example.com/dots.png',
-  relativePath: 'merit/item-1/111.png',
+// A record where ITEM_ID's download started but never finished.
+const createStartedRecord = () => {
+  const record = createRecord();
+  record.start(ITEM_ID, SOURCE);
+  return record;
 };
-
-// Starts an entry for ITEM_ID made from EXPECTED's config and version.
-const startEntry = (record: ReturnType<typeof MeritOfflineRecord>) =>
-  record.start(ITEM_ID, {
-    appletId: 'applet-1',
-    configHash: getMeritConfigHash(EXPECTED.configText),
-    appletVersion: EXPECTED.appletVersion,
-  });
 
 // A record with a finished download for ITEM_ID.
 const createCompleteRecord = () => {
-  const record = MeritOfflineRecord(createMMKV({ id: 'test' }));
-  startEntry(record);
+  const record = createStartedRecord();
   record.addAsset(ITEM_ID, dotsImage);
   record.markComplete(ITEM_ID);
   return record;
@@ -46,8 +39,7 @@ const createCompleteRecord = () => {
 
 describe('checkMeritOfflineReady', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    mockExists.mockResolvedValue(true);
+    mockFileSystem.exists.mockResolvedValue(true);
   });
 
   it('is ready when complete, current, and every file is on disk', async () => {
@@ -58,57 +50,56 @@ describe('checkMeritOfflineReady', () => {
     );
 
     expect(result).toMatchObject({ ready: true });
-    expect(mockExists).toHaveBeenCalledWith('/documents/merit/item-1/111.png');
+    expect(mockFileSystem.exists).toHaveBeenCalledWith(
+      '/documents/merit/item-1/111.png',
+    );
   });
 
-  it('is not ready when the item was never downloaded', async () => {
-    const record = MeritOfflineRecord(createMMKV({ id: 'test' }));
-
-    expect(await checkMeritOfflineReady(ITEM_ID, EXPECTED, record)).toEqual({
-      ready: false,
+  it.each([
+    {
+      when: 'the item was never downloaded',
       reason: 'not-downloaded',
-    });
-  });
-
-  it('is not ready when the download did not finish', async () => {
-    const record = MeritOfflineRecord(createMMKV({ id: 'test' }));
-    startEntry(record);
-
-    expect(await checkMeritOfflineReady(ITEM_ID, EXPECTED, record)).toEqual({
-      ready: false,
+      makeRecord: createRecord,
+    },
+    {
+      when: 'the download did not finish',
       reason: 'incomplete',
-    });
-  });
+      makeRecord: createStartedRecord,
+    },
+    {
+      when: 'the applet version changed',
+      reason: 'outdated',
+      appletVersion: '2.2.0',
+    },
+    {
+      // e.g. a resumed activity still runs the config from before an update
+      when: 'the config differs from the one the files came from',
+      reason: 'outdated',
+      configText: '{ "m_sTaskName": "Older" }',
+    },
+    {
+      when: 'a file was deleted from disk',
+      reason: 'missing-files',
+      onDisk: false,
+    },
+  ])(
+    'is not ready when $when',
+    async ({
+      reason,
+      makeRecord = createCompleteRecord,
+      configText = CONFIG,
+      appletVersion = SOURCE.appletVersion,
+      onDisk = true,
+    }) => {
+      mockFileSystem.exists.mockResolvedValue(onDisk);
 
-  it('is not ready when the applet version changed', async () => {
-    const result = await checkMeritOfflineReady(
-      ITEM_ID,
-      { ...EXPECTED, appletVersion: '2.2.0' },
-      createCompleteRecord(),
-    );
+      const result = await checkMeritOfflineReady(
+        ITEM_ID,
+        { configText, appletVersion },
+        makeRecord(),
+      );
 
-    expect(result).toEqual({ ready: false, reason: 'outdated' });
-  });
-
-  it('is not ready when the config changed', async () => {
-    const result = await checkMeritOfflineReady(
-      ITEM_ID,
-      { ...EXPECTED, configText: '{ "m_sTaskName": "Edited" }' },
-      createCompleteRecord(),
-    );
-
-    expect(result).toEqual({ ready: false, reason: 'outdated' });
-  });
-
-  it('is not ready when a file was deleted from disk', async () => {
-    mockExists.mockResolvedValue(false);
-
-    const result = await checkMeritOfflineReady(
-      ITEM_ID,
-      EXPECTED,
-      createCompleteRecord(),
-    );
-
-    expect(result).toEqual({ ready: false, reason: 'missing-files' });
-  });
+      expect(result).toEqual({ ready: false, reason });
+    },
+  );
 });
