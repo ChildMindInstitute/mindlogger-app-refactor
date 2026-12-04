@@ -9,15 +9,20 @@
  *
  * This does the same rewrite, matching Unity's (SingleResourceBase.cs and
  * CompoundObjectRes.cs), so we download exactly the file Unity would have.
- * Links that aren't on GitHub only have spaces removed.
+ * Only links whose host is github.com are rewritten (Unity checks whether the
+ * link contains "github.com" anywhere); other links only have spaces removed.
  */
+
+// A link to a page on github.com (not just any link containing "github.com").
+const GITHUB_PAGE_LINK = /^https?:\/\/(www\.)?github\.com\//i;
+
 export const toDownloadUrl = (url: string): string => {
   // Unity strips spaces from every link.
   let result = url.replace(/ /g, '');
 
-  if (result.includes('github.com')) {
+  if (GITHUB_PAGE_LINK.test(result)) {
     result = result
-      .replace(/github\.com/g, 'raw.githubusercontent.com')
+      .replace(GITHUB_PAGE_LINK, 'https://raw.githubusercontent.com/')
       .replace(/blob/g, 'refs/heads')
       .replace(/\?raw=true/g, '');
   }

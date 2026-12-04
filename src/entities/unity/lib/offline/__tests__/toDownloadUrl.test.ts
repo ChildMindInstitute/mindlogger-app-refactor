@@ -26,6 +26,16 @@ describe('toDownloadUrl', () => {
         'https://headsupfortails.com/cdn/shop/articles/Welcoming_a_Cat_to_a_New_Home_x630.jpg?v=1741258295',
     },
     {
+      name: 'rewrites www.github.com links too',
+      url: 'https://www.github.com/natalia-muzyka/Drawing/blob/main/cursive-1.png',
+      expected: `${GITHUB_RAW}/natalia-muzyka/Drawing/refs/heads/main/cursive-1.png`,
+    },
+    {
+      name: 'leaves other hosts alone even when the link contains github.com',
+      url: 'https://example.com/github.com/blob/a.png',
+      expected: 'https://example.com/github.com/blob/a.png',
+    },
+    {
       name: 'removes spaces, like Unity does',
       url: ' https://example.com/a b.png ',
       expected: 'https://example.com/ab.png',
