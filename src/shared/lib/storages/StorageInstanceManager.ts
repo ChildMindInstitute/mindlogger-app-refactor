@@ -14,6 +14,7 @@ export class StorageInstanceManager implements IStorageInstanceManager {
   public getLocalizationStorage: () => MMKV;
   public getNotificationQueueStorage: () => MMKV;
   public getFlowProgressStorage: () => MMKV;
+  public getMeritOfflineStorage: () => MMKV;
 
   public getNavigationStorage: () => MMKV;
   public getSessionStorage: () => MMKV;
@@ -32,6 +33,7 @@ export class StorageInstanceManager implements IStorageInstanceManager {
     this.getLocalizationStorage = this.getter('localization');
     this.getNotificationQueueStorage = this.getter('notification-queue');
     this.getFlowProgressStorage = this.getter('flow_progress-storage');
+    this.getMeritOfflineStorage = this.getter('merit_offline-storage');
 
     this.getNavigationStorage = this.securedGetter('navigation-storage');
     this.getSessionStorage = this.securedGetter('session-storage');

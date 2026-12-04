@@ -34,11 +34,13 @@ import {
   REMOUNT_TRANSITION_WAIT_MS,
   STARTUP_TIMEOUT_MS,
 } from '../constants';
+import { OfflineResourceLinks } from '../offline/buildOfflineResourceLinks';
 import {
   UnityEventDataExport,
   UnityEventEndUnity,
   UnityEventSetOrientation,
   UnityEventUnityStarted,
+  UnityCommandOfflineURLDataReceived,
 } from '../types/unityMessage';
 
 // State that must survive across mounts of the Unity screen.
@@ -64,12 +66,15 @@ export const isUnityTaskOnScreen = () => unityRuntimeState.viewMounted;
 
 type UseUnityLifecycleOptions = {
   payloadFile: string | null | undefined;
+  // Where this task's images/audio are on the device, if they've all been
+  // downloaded. Sent to Unity right before the config so it skips the web.
+  offlineResourceLinks?: OfflineResourceLinks;
   onResponse?: (response: UnityResult) => void;
   onError?: () => void;
 };
 
 export const useUnityLifecycle = (options: UseUnityLifecycleOptions) => {
-  const { payloadFile, onResponse, onError } = options;
+  const { payloadFile, offlineResourceLinks, onResponse, onError } = options;
 
   const logger: ILogger = getDefaultLogger();
   const { flowId } = useContext(ActivityIdentityContext);
@@ -156,8 +161,32 @@ export const useUnityLifecycle = (options: UseUnityLifecycleOptions) => {
 
       unityRuntimeState.taskInProgress = true;
 
+      // Tells Unity where the task's files are on the device. Unity doesn't
+      // reply to this message, so don't wait for one: Unity holds on to the
+      // list until it loads the config's resources, and falls back to the
+      // web if no list arrived.
+      const sendOfflineResources = () => {
+        if (!offlineResourceLinks) {
+          return;
+        }
+        sendMessageToUnity({
+          m_sId: uuidv4(),
+          m_sKey: UnityCommandOfflineURLDataReceived,
+          m_sAdditionalInfo: JSON.stringify(offlineResourceLinks),
+        }).catch(error =>
+          logger.warn(
+            `[UnityView] Failed to send offline resources to Unity: ${error}`,
+          ),
+        );
+      };
+
       let acknowledged = false;
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        // Send the list right before every LoadConfigFile, not just the
+        // first: if Unity dropped a LoadConfigFile mid-reload (the reason we
+        // retry), it may have dropped the list too.
+        sendOfflineResources();
+
         const sendPromise = sendMessageToUnity({
           m_sId: uuidv4(),
           m_sKey: 'LoadConfigFile',
@@ -212,7 +241,13 @@ export const useUnityLifecycle = (options: UseUnityLifecycleOptions) => {
         triggerFailure();
       }
     }
-  }, [payloadFile, logger, sendMessageToUnity, triggerFailure]);
+  }, [
+    payloadFile,
+    offlineResourceLinks,
+    logger,
+    sendMessageToUnity,
+    triggerFailure,
+  ]);
 
   // Tear down the Unity view and remount it fresh.
   const handleRestartActivity = useCallback(() => {

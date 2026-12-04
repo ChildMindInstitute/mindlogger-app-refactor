@@ -12,16 +12,53 @@ import { Text } from '@app/shared/ui/Text';
 import { UnityResult } from '@entities/unity/lib/types/unityType.ts';
 
 import { UnityErrorModal } from './UnityErrorModal';
+import { useMeritOfflinePreparation } from '../lib/hook/useMeritOfflinePreparation';
 import { useUnityLifecycle } from '../lib/hook/useUnityLifecycle';
+import { OfflineResourceLinks } from '../lib/offline/buildOfflineResourceLinks';
 
 type Props = {
+  // The Unity item's id, used to find its downloaded offline files.
+  itemId?: string;
   payload: UnityPipelineItem['payload'];
   onResponse?: (response: UnityResult) => void;
   onError?: () => void;
   nextActivityName?: string;
 };
 
+/**
+ * Checks whether a MERIT task's images and audio are on the device before
+ * Unity opens, then shows the Unity screen. If they are, it gets the list of
+ * local files to hand to Unity; if not, Unity loads from the web as before.
+ */
 export const UnityView: FC<Props> = props => {
+  const preparation = useMeritOfflinePreparation(
+    props.itemId,
+    props.payload.file,
+  );
+
+  // Checking the files: a quick local check. Opaque, like the cover used
+  // while Unity loads.
+  if (preparation.status === 'preparing') {
+    return <Spinner withOverlay isVisible overlayColor={palette.surface} />;
+  }
+
+  // "ready" hands Unity the local files. Otherwise Unity opens as before and
+  // handles missing files itself.
+  return (
+    <UnityScreen
+      {...props}
+      offlineResourceLinks={
+        preparation.status === 'ready' ? preparation.links : undefined
+      }
+    />
+  );
+};
+
+type UnityScreenProps = Props & {
+  offlineResourceLinks?: OfflineResourceLinks;
+};
+
+const UnityScreen: FC<UnityScreenProps> = props => {
   const compiledWithRNUnityView = !!(
     UIManager as never as Record<string, unknown>
   ).RNUnityView;
@@ -43,6 +80,7 @@ export const UnityView: FC<Props> = props => {
     handlePlayerQuit,
   } = useUnityLifecycle({
     payloadFile: props.payload.file,
+    offlineResourceLinks: props.offlineResourceLinks,
     onResponse: props.onResponse,
     onError: props.onError,
   });

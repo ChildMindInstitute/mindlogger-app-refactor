@@ -60,13 +60,18 @@ export const UnityCommandReset = 'Reset';
 export const UnityCommandLoadConfigFile = 'LoadConfigFile';
 export const UnityCommandLoadConfigFromJson = 'LoadConfigFromJson';
 export const UnityCommandDataExportReceived = 'DataExportReceived';
+// Tells Unity where each of a task's downloaded images/sounds is on the device.
+// m_sAdditionalInfo holds the m_listOfflineResourceLinks JSON. Unity doesn't
+// reply to it. The spelling ("Recieved") matches Unity's key.
+export const UnityCommandOfflineURLDataReceived = 'OfflineURL_DataRecieved';
 
 export type UnityCommand =
   | typeof UnityCommandEcho
   | typeof UnityCommandReset
   | typeof UnityCommandLoadConfigFile
   | typeof UnityCommandLoadConfigFromJson
-  | typeof UnityCommandDataExportReceived;
+  | typeof UnityCommandDataExportReceived
+  | typeof UnityCommandOfflineURLDataReceived;
 
 type RN2UMessageBase<TUnityCommand extends UnityCommand> = {
   m_sId: string;
@@ -90,9 +95,14 @@ export type RN2UMessageDataExportReceived = RN2UMessageBase<
   typeof UnityCommandDataExportReceived
 >;
 
+export type RN2UMessageOfflineURLDataReceived = RN2UMessageBase<
+  typeof UnityCommandOfflineURLDataReceived
+>;
+
 export type RN2UMessage =
   | RN2UMessageEcho
   | RN2UMessageReset
   | RN2UMessageLoadConfigFile
   | RN2UMessageLoadConfigFromJson
-  | RN2UMessageDataExportReceived;
+  | RN2UMessageDataExportReceived
+  | RN2UMessageOfflineURLDataReceived;
