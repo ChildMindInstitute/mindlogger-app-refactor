@@ -17,6 +17,11 @@ Applied via [patch-package](https://github.com/ds300/patch-package).
 - Defines `androidLockOrientation` to lock orientation on Android.
 - Added in pull requests #1155, #1164, #1170, #1193, #1216, and #1225.
 
+## react-native-notify-kit+10.4.6.patch
+
+- Skips and deletes saved reminders that can't be decoded in `getTriggerNotifications` instead of crashing on Android (invertase/notifee#515, #1233).
+- Added in pull request #1238.
+
 ## moti+0.30.0.patch
 
 - Use `Pressable` from react-native-gesture-handler for `MotiPressable`.
