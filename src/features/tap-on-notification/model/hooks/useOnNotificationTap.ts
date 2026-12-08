@@ -281,6 +281,20 @@ export function useOnNotificationTap({
         })
         .then(() => getDefaultLogger().send());
     },
+    'assignments-updated': () => {
+      navigator.navigate('Applets', undefined, { pop: true });
+
+      refresh()
+        .then(() => {
+          getDefaultNotificationRefreshService().refresh(
+            queryClient,
+            progressions,
+            responseTimes,
+            LogTrigger.AppletUpdated,
+          );
+        })
+        .then(() => getDefaultLogger().send());
+    },
   };
 
   const actionsRef = useRef(actions);
