@@ -151,6 +151,7 @@ and tells Unity where the local copies are. The code lives in
 
 ```
 Refresh (online)  -> find MERIT items -> download images/audio -> save files + record
+App start / back to foreground / back online -> download whatever is still missing
 Task opens        -> check files are ready -> send Unity the file list -> Unity loads locally
 ```
 
@@ -247,6 +248,12 @@ file still on disk, is up to date (`checkMeritOfflineReady`, used by both the
 refresh and the task launch). The version alone isn't enough: a resumed
 activity keeps running the config from when it was started, which can be older
 than the current version.
+
+### Resuming downloads
+
+Downloads can be cut short when the app is backgrounded or killed, so the app
+finishes any missing ones on app start, back to foreground and back online
+(`useResumeMeritOfflineDownloads`).
 
 ### When a task opens
 

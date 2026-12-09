@@ -19,6 +19,7 @@ import { useOnNotificationRefresh } from '@app/entities/notification/model/hooks
 import { topUpNotifications } from '@app/entities/notification/model/operations/topUpNotifications';
 import { useHasSession } from '@app/entities/session/model/hooks/useHasSession';
 import { useOnRefreshTokenFail } from '@app/entities/session/model/hooks/useOnRefreshTokenFail';
+import { useResumeMeritOfflineDownloads } from '@app/entities/unity/lib/hook/useResumeMeritOfflineDownloads';
 import { useAnalyticsEventTrack } from '@app/features/enter-foreground/model/hooks/useAnalyticsEventTrack';
 import { useRestackNotifications } from '@app/features/enter-foreground/model/hooks/useRestackNotifications';
 import { useAnalyticsAutoLogin } from '@app/features/login/model/useAnalyticsAutoLogin';
@@ -158,6 +159,9 @@ export const RootNavigator = () => {
   );
 
   useOnAutoCompletion();
+
+  // Finish MERIT offline downloads cut short by backgrounding or a kill.
+  useResumeMeritOfflineDownloads(hasSession);
 
   useAnalyticsAutoLogin();
 

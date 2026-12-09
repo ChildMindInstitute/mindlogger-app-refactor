@@ -4,14 +4,12 @@ import { AxiosResponse } from 'axios';
 
 import { removeMissingMeritItems } from '@app/entities/unity/lib/offline/cleanupMeritOffline';
 import { getDefaultMeritOfflineRecord } from '@app/entities/unity/lib/offline/meritOfflineRecordInstance';
+import { getCachedActivities } from '@app/entities/unity/lib/offline/resumeMeritOfflineDownloads';
 import {
   collectMeritItems,
   syncMeritOfflineAssets,
 } from '@app/entities/unity/lib/offline/syncMeritOfflineAssets';
-import {
-  ActivityDto,
-  ActivityResponse,
-} from '@app/shared/api/services/IActivityService';
+import { ActivityDto } from '@app/shared/api/services/IActivityService';
 import {
   AppletAssignmentsResponse,
   AppletDetailsResponse,
@@ -191,19 +189,6 @@ export class RefreshAppletService implements IRefreshAppletService {
     );
   }
 
-  // Reads an applet's activities (with their items) from the query cache.
-  private getCachedActivities(
-    appletResponse: AppletDetailsResponse,
-  ): ActivityDto[] {
-    return appletResponse.result.activities.flatMap(activityRecord => {
-      const activityResponse = getDataFromQuery<ActivityResponse>(
-        getActivityDetailsKey(activityRecord.id),
-        this.queryClient,
-      );
-      return activityResponse ? [activityResponse.result] : [];
-    });
-  }
-
   private refreshEvents(
     appletId: string,
     eventsResponse: AxiosResponse<AppletEventsResponse>,
@@ -344,7 +329,7 @@ export class RefreshAppletService implements IRefreshAppletService {
     if (appletResponse) {
       this.syncMeritOfflineAssets(
         appletDto,
-        this.getCachedActivities(appletResponse),
+        getCachedActivities(appletResponse, this.queryClient),
         false,
       );
     }
