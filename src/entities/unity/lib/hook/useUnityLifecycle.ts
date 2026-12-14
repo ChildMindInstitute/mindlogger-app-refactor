@@ -19,6 +19,7 @@ import {
 } from '@entities/unity/lib/types/unityType.ts';
 import { MediaFile } from '@shared/ui/survey/MediaItems/types.ts';
 
+import { usePauseHeartbeatInBackground } from './usePauseHeartbeatInBackground';
 import {
   useRNUnityCommBridge,
   RNUnityCommBridgeUnityEventHandler,
@@ -40,6 +41,7 @@ import {
   UnityEventSetOrientation,
   UnityEventUnityStarted,
 } from '../types/unityMessage';
+import { setForegroundTimeout } from '../utils/setForegroundTimeout';
 
 // State that must survive across mounts of the Unity screen.
 const unityRuntimeState = {
@@ -80,8 +82,9 @@ export const useUnityLifecycle = (options: UseUnityLifecycleOptions) => {
   const unityReadyHandled = useRef<boolean>(false);
   const restartInProgressRef = useRef<boolean>(false);
   const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const startupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const configLoadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Cancel functions for the load timeouts (see setForegroundTimeout).
+  const startupTimerRef = useRef<(() => void) | null>(null);
+  const configLoadTimerRef = useRef<(() => void) | null>(null);
   const [unityViewKey, setUnityViewKey] = useState<string | null>(null);
   const [isUnityUnresponsive, setIsUnityUnresponsive] = useState(false);
   // Remounting onto the kept-alive engine after a task was left mid-run shows
@@ -100,11 +103,19 @@ export const useUnityLifecycle = (options: UseUnityLifecycleOptions) => {
 
   const triggerFailureRef = useRef<() => void>(() => {});
 
-  const { startHeartbeat, stopHeartbeat } = useUnityHeartbeat({
-    sendMessageToUnity,
-    // Unity answered again, so hide the "unresponsive" overlay.
-    onRecovered: () => setIsUnityUnresponsive(false),
-    onMaxFailuresReached: () => triggerFailureRef.current(),
+  const { startHeartbeat, stopHeartbeat, isHeartbeatRunning } =
+    useUnityHeartbeat({
+      sendMessageToUnity,
+      // Unity answered again, so hide the "unresponsive" overlay.
+      onRecovered: () => setIsUnityUnresponsive(false),
+      onMaxFailuresReached: () => triggerFailureRef.current(),
+    });
+
+  // Unity can't answer while the app is in the background (M2-10888).
+  usePauseHeartbeatInBackground({
+    startHeartbeat,
+    stopHeartbeat,
+    isHeartbeatRunning,
   });
 
   const failureHandler: ReturnType<typeof useUnityFailureHandler> =
@@ -199,10 +210,8 @@ export const useUnityLifecycle = (options: UseUnityLifecycleOptions) => {
         return;
       }
 
-      if (configLoadTimerRef.current) {
-        clearTimeout(configLoadTimerRef.current);
-        configLoadTimerRef.current = null;
-      }
+      configLoadTimerRef.current?.();
+      configLoadTimerRef.current = null;
       setFailureMode('quit');
       // Unity has loaded the new task, so the old frame is gone.
       setIsStaleFrameCovered(false);
@@ -225,10 +234,8 @@ export const useUnityLifecycle = (options: UseUnityLifecycleOptions) => {
     setFailureMode('quit');
     unityPaths.current = [];
     unityReadyHandled.current = false;
-    if (configLoadTimerRef.current) {
-      clearTimeout(configLoadTimerRef.current);
-      configLoadTimerRef.current = null;
-    }
+    configLoadTimerRef.current?.();
+    configLoadTimerRef.current = null;
 
     // Remove RNUnityView from the tree.
     setUnityViewKey(null);
@@ -254,15 +261,13 @@ export const useUnityLifecycle = (options: UseUnityLifecycleOptions) => {
     if (!unityReadyHandled.current) {
       unityReadyHandled.current = true;
       restartInProgressRef.current = false;
-      if (startupTimerRef.current) {
-        clearTimeout(startupTimerRef.current);
-        startupTimerRef.current = null;
-      }
+      startupTimerRef.current?.();
+      startupTimerRef.current = null;
       setIsUnityUnresponsive(false);
       startHeartbeat();
 
       // Surface the error modal if the config does not load in time.
-      configLoadTimerRef.current = setTimeout(() => {
+      configLoadTimerRef.current = setForegroundTimeout(() => {
         logger.warn(
           `[UnityView] Config did not load within ${CONFIG_LOAD_TIMEOUT_MS}ms — triggering failure`,
         );
@@ -533,7 +538,7 @@ export const useUnityLifecycle = (options: UseUnityLifecycleOptions) => {
     }
 
     // Surface the error modal if Unity does not start in time.
-    startupTimerRef.current = setTimeout(() => {
+    startupTimerRef.current = setForegroundTimeout(() => {
       if (!unityReadyHandled.current) {
         logger.warn(
           `[UnityView] Unity did not start within ${STARTUP_TIMEOUT_MS}ms — triggering failure`,
@@ -554,12 +559,8 @@ export const useUnityLifecycle = (options: UseUnityLifecycleOptions) => {
       if (restartTimerRef.current) {
         clearTimeout(restartTimerRef.current);
       }
-      if (startupTimerRef.current) {
-        clearTimeout(startupTimerRef.current);
-      }
-      if (configLoadTimerRef.current) {
-        clearTimeout(configLoadTimerRef.current);
-      }
+      startupTimerRef.current?.();
+      configLoadTimerRef.current?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stopHeartbeat, suppressErrors]);
