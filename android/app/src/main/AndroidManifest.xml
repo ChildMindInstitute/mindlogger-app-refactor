@@ -16,6 +16,14 @@
       android:name="android.permission.USE_FULL_SCREEN_INTENT"
       tools:node="remove" />
 
+    <!-- Portrait screen and Wi-Fi are optional so Google Play doesn't block installs on devices without them. -->
+    <uses-feature
+      android:name="android.hardware.screen.portrait"
+      android:required="false" />
+    <uses-feature
+      android:name="android.hardware.wifi"
+      android:required="false" />
+
     <application
       android:name=".MainApplication"
       android:label="@string/app_name"
