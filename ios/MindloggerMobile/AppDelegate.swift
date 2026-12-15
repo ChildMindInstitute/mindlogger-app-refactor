@@ -8,10 +8,17 @@ import react_native_orientation_director
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
+  // Set by SceneDelegate once the scene connects. Kept here because
+  // react-native-unity and the orientation check below look the main window
+  // up through the app delegate.
   var window: UIWindow?
 
   var reactNativeDelegate: ReactNativeDelegate?
   var reactNativeFactory: RCTReactNativeFactory?
+
+  // Saved so SceneDelegate can hand them to React Native together with any
+  // link the app was opened from.
+  var launchOptions: [UIApplication.LaunchOptionsKey: Any]?
 
   func application(
     _ application: UIApplication,
@@ -23,14 +30,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     reactNativeDelegate = delegate
     reactNativeFactory = factory
+    self.launchOptions = launchOptions
 
-    window = UIWindow(frame: UIScreen.main.bounds)
-
-    factory.startReactNative(
-      withModuleName: "MindloggerMobile",
-      in: window,
-      launchOptions: launchOptions
-    )
+    // The window and React Native start in SceneDelegate: apps built with
+    // the iOS 27 SDK must use the scene lifecycle or they won't launch.
 
     FirebaseApp.configure()
     TSBackgroundFetch.sharedInstance().didFinishLaunching();
@@ -59,24 +62,70 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     guard let root = window?.rootViewController else { return false }
     return NSStringFromClass(type(of: root)).hasPrefix("Unity")
   }
+}
 
-  func application(
-    _ app: UIApplication,
-    open url: URL,
-    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
-  ) -> Bool {
-    return RCTLinkingManager.application(app, open: url, options: options)
+// Owns the app's window under the scene lifecycle. Deep links and universal
+// links arrive here instead of on the app delegate.
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+  var window: UIWindow?
+
+  func scene(
+    _ scene: UIScene,
+    willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    guard
+      let windowScene = scene as? UIWindowScene,
+      let appDelegate = UIApplication.shared.delegate as? AppDelegate
+    else { return }
+
+    let window = UIWindow(windowScene: windowScene)
+    self.window = window
+    appDelegate.window = window
+
+    appDelegate.reactNativeFactory?.startReactNative(
+      withModuleName: "MindloggerMobile",
+      in: window,
+      launchOptions: launchOptions(appDelegate.launchOptions, connectionOptions)
+    )
   }
 
-  func application(
-    _ application: UIApplication,
-    continue userActivity: NSUserActivity,
-    restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void
-  ) -> Bool {
-    return RCTLinkingManager.application(
-      application,
+  // React Native reads the link the app was opened from (Linking.getInitialURL)
+  // out of the launch options, but under scenes that link comes in the
+  // connection options. Copy it across in the shape React Native expects.
+  private func launchOptions(
+    _ appLaunchOptions: [UIApplication.LaunchOptionsKey: Any]?,
+    _ connectionOptions: UIScene.ConnectionOptions
+  ) -> [UIApplication.LaunchOptionsKey: Any] {
+    var options = appLaunchOptions ?? [:]
+
+    if let url = connectionOptions.urlContexts.first?.url {
+      options[.url] = url
+    } else if let activity = connectionOptions.userActivities.first(where: {
+      $0.activityType == NSUserActivityTypeBrowsingWeb
+    }) {
+      options[.userActivityDictionary] = [
+        "UIApplicationLaunchOptionsUserActivityTypeKey": activity.activityType,
+        "UIApplicationLaunchOptionsUserActivityKey": activity,
+      ]
+    }
+
+    return options
+  }
+
+  // A link opened while the app is already running.
+  func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+    for context in URLContexts {
+      RCTLinkingManager.application(UIApplication.shared, open: context.url, options: [:])
+    }
+  }
+
+  // A universal link opened while the app is already running.
+  func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+    RCTLinkingManager.application(
+      UIApplication.shared,
       continue: userActivity,
-      restorationHandler: restorationHandler
+      restorationHandler: { _ in }
     )
   }
 }
