@@ -476,6 +476,7 @@ export function ActivityItem({
           item: (
             <Box flex={1}>
               <UnityView
+                itemId={pipelineItem.id}
                 payload={pipelineItem.payload}
                 onResponse={handleUnityComplete}
                 onError={onUnityError}
