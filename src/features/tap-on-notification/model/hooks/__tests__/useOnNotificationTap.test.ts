@@ -78,6 +78,7 @@ const allNotificationTypes: Record<PushNotificationType, true> = {
   'applet-update-alert': true,
   'applet-delete-alert': true,
   'schedule-updated': true,
+  'assignments-updated': true,
 };
 
 const tap = (type: PushNotificationType) => ({
@@ -147,6 +148,15 @@ describe('useOnNotificationTap', () => {
 
     test('an applet update tap goes home and refreshes', () => {
       mockOnTap?.(tap('applet-update-alert'));
+
+      expect(mockNavigate).toHaveBeenCalledWith('Applets', undefined, {
+        pop: true,
+      });
+      expect(mockRefresh).toHaveBeenCalled();
+    });
+
+    test('an assignments update tap goes home and refreshes', () => {
+      mockOnTap?.(tap('assignments-updated'));
 
       expect(mockNavigate).toHaveBeenCalledWith('Applets', undefined, {
         pop: true,
