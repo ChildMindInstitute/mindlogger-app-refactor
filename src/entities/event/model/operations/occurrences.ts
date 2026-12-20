@@ -329,11 +329,8 @@ export function nextOccurrence(
     return occurrence.open > now ? occurrence : null;
   }
 
-  for (
-    let day = startOfDay(now), i = 0;
-    i <= SEARCH_HORIZON_DAYS;
-    day = addDays(day, 1), i++
-  ) {
+  for (let i = 0; i <= SEARCH_HORIZON_DAYS; i++) {
+    const day = addDays(startOfDay(now), i);
     if (rule.endDate && day > startOfDay(rule.endDate)) {
       return null;
     }
@@ -358,11 +355,8 @@ export function previousOccurrence(
     return occurrence.open <= now ? occurrence : null;
   }
 
-  for (
-    let day = startOfDay(now), i = 0;
-    i <= SEARCH_HORIZON_DAYS;
-    day = addDays(day, -1), i++
-  ) {
+  for (let i = 0; i <= SEARCH_HORIZON_DAYS; i++) {
+    const day = addDays(startOfDay(now), -i);
     if (rule.startDate && day < startOfDay(rule.startDate)) {
       return null;
     }
