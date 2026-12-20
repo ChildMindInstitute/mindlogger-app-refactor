@@ -170,6 +170,16 @@ export class ListItemsFactory {
 
     const { event } = eventActivity;
 
+    const next = this.utility.getNextOccurrence(event);
+
+    if (next) {
+      item.availableFrom = next.open;
+      item.availableTo = next.close;
+      return item;
+    }
+
+    // Fallback for an event with no upcoming occurrence (hand-built test
+    // events without dates): today's timeFrom to today's or tomorrow's timeTo.
     const from = this.utility.getNow();
     from.setHours((event.availability.timeFrom as HourMinute).hours);
     from.setMinutes((event.availability.timeFrom as HourMinute).minutes);
