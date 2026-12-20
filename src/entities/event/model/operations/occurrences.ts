@@ -376,3 +376,68 @@ export function previousOccurrence(
 
   return null;
 }
+
+/** The event shape every reader passes in: the app's three ScheduleEvent types all fit it. */
+export type OccurrenceEventInput = {
+  availability: {
+    availabilityType: AvailabilityType;
+    periodicityType: PeriodicityType;
+    timeFrom: HourMinute | null;
+    timeTo: HourMinute | null;
+    startDate: Date | null;
+    endDate: Date | null;
+    allowAccessBeforeFromTime?: boolean;
+    weekdays?: number[] | null;
+    interval?: number | null;
+    lengthDays?: number | null;
+  };
+  selectedDate: Date | null;
+  scheduledAt?: Date | null;
+};
+
+/**
+ * The day that stands in for selectedDate when an event has none.
+ *
+ * Production events always carry selectedDate for ONCE, WEEKLY and MONTHLY,
+ * and scheduledAt is computed from it, so the two agree. Hand-built events in
+ * the evaluator tests leave selectedDate null and set scheduledAt instead; this
+ * fallback keeps those tests meaningful. It is not a feature: do not build on
+ * an event without selectedDate.
+ */
+function getSelectedDateOrScheduledDay(
+  event: OccurrenceEventInput,
+): Date | null {
+  if (event.selectedDate) {
+    return event.selectedDate;
+  }
+  return event.scheduledAt ? startOfDay(event.scheduledAt) : null;
+}
+
+/** Builds the rule this module evaluates from an event, deriving absent fields. */
+export function toOccurrenceRule(event: OccurrenceEventInput): OccurrenceRule {
+  const { availability } = event;
+  const selectedDate = getSelectedDateOrScheduledDay(event);
+
+  const derived = deriveScheduleFields({
+    availabilityType: availability.availabilityType,
+    periodicityType: availability.periodicityType,
+    timeFrom: availability.timeFrom,
+    timeTo: availability.timeTo,
+    selectedDate,
+    weekdays: availability.weekdays,
+    interval: availability.interval,
+    lengthDays: availability.lengthDays,
+  });
+
+  return {
+    availabilityType: availability.availabilityType,
+    periodicityType: availability.periodicityType,
+    timeFrom: availability.timeFrom,
+    timeTo: availability.timeTo,
+    allowAccessBeforeFromTime: !!availability.allowAccessBeforeFromTime,
+    startDate: availability.startDate,
+    endDate: availability.endDate,
+    selectedDate,
+    ...derived,
+  };
+}

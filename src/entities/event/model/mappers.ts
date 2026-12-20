@@ -35,6 +35,9 @@ export function mapEventFromDto(dto: ScheduleEventDto | null): ScheduleEvent {
       oneTimeCompletion: dto.availability.oneTimeCompletion,
       timeFrom: dto.availability.timeFrom,
       timeTo: dto.availability.timeTo,
+      weekdays: dto.availability.weekdays,
+      interval: dto.availability.interval,
+      lengthDays: dto.availability.lengthDays,
     },
     notificationSettings: {
       notifications: [],
