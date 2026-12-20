@@ -199,7 +199,8 @@ export function opensOn(rule: OccurrenceRule, day: Date): boolean {
   }
 }
 
-function buildOccurrence(rule: OccurrenceRule, day: Date): Occurrence {
+/** The occurrence that opens on this day (call opensOn first). */
+export function buildOccurrence(rule: OccurrenceRule, day: Date): Occurrence {
   const open = atTime(day, rule.timeFrom);
   let close = atTime(addDays(day, rule.lengthDays ?? 0), rule.timeTo);
 
@@ -227,9 +228,9 @@ function alwaysAvailableOccurrence(rule: OccurrenceRule): Occurrence {
 }
 
 /**
- * Every occurrence that overlaps [from, to), unmerged, in open order. An
- * occurrence that never opens (close <= open, a legacy start == end row) is
- * listed too; windows() drops it.
+ * Every occurrence that overlaps [from, to), unmerged, in open order, each
+ * listed whole. An occurrence that never opens (close <= open, a legacy
+ * start == end row) is not listed: it has no window and nothing to complete.
  */
 export function listOccurrences(
   rule: OccurrenceRule,
@@ -257,11 +258,10 @@ export function listOccurrences(
       continue;
     }
     const occurrence = buildOccurrence(rule, day);
-    const overlaps =
-      occurrence.close > occurrence.open
-        ? occurrence.accessFrom < to && occurrence.close > from
-        : occurrence.open >= from && occurrence.open < to;
-    if (overlaps) {
+    if (occurrence.close <= occurrence.open) {
+      continue;
+    }
+    if (occurrence.accessFrom < to && occurrence.close > from) {
       result.push(occurrence);
     }
   }
@@ -270,9 +270,9 @@ export function listOccurrences(
 }
 
 /**
- * Occurrences merged where they overlap or touch: when a respondent can start
- * the activity. A window starts at accessFrom, so early access opens it at the
- * start of the open day.
+ * Occurrences merged where they overlap (not where they only touch): when a
+ * respondent can start the activity. A window starts at accessFrom, so early
+ * access opens it at the start of the open day.
  */
 export function mergeWindows(
   occurrences: Occurrence[],
@@ -286,7 +286,7 @@ export function mergeWindows(
 
   for (const window of sorted) {
     const last = merged[merged.length - 1];
-    if (last && window.open <= last.close) {
+    if (last && window.open < last.close) {
       if (window.close > last.close) {
         last.close = window.close;
       }

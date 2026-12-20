@@ -29,13 +29,14 @@ const VECTORS_PATH = path.join(
 type VectorCase = {
   name: string;
   tags?: string[];
-  event: Record<string, unknown> & {
+  event: {
     availabilityType: string;
     selectedDate?: string | null;
+    availability: Record<string, unknown>;
   };
   range: { from: string; to: string };
   occurrences: Array<[string, string]>;
-  windows: Array<[string, string]>;
+  windows: Array<[string | null, string | null]>;
   probes: Array<{ at: string; open: boolean }>;
 };
 
@@ -54,11 +55,16 @@ const parseLocal = (value: string): Date => {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+const UNBOUNDED_MS = 8.64e15;
+
+const formatBound = (value: Date): string | null =>
+  Math.abs(value.getTime()) >= UNBOUNDED_MS ? null : formatLocal(value);
+
 const formatLocal = (value: Date): string =>
   `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}T${pad(value.getHours())}:${pad(value.getMinutes())}`;
 
 const toDto = (vector: VectorCase): ScheduleEventDto => {
-  const { availabilityType, selectedDate, ...availability } = vector.event;
+  const { availabilityType, selectedDate, availability } = vector.event;
   return {
     id: `vector:${vector.name}`,
     entityId: 'vector-entity',
@@ -85,9 +91,7 @@ describe('shared schedule vectors', () => {
   const zoneMatches = deviceZone === vectors.timeZoneForProbes;
 
   for (const vector of vectors.cases) {
-    const isZoneDependent = (vector.tags ?? []).some(tag =>
-      /dst|skipped/i.test(tag),
-    );
+    const isZoneDependent = (vector.tags ?? []).some(tag => /^dst/i.test(tag));
     const run = isZoneDependent && !zoneMatches ? it.skip : it;
 
     run(vector.name, () => {
@@ -101,18 +105,24 @@ describe('shared schedule vectors', () => {
       // device resolves it forward on its own clock, so that case is checked
       // on its probes only ("opens no later than 03:30").
       const isSkippedHour = (vector.tags ?? []).some(tag =>
-        /skipped/i.test(tag),
+        /dst-gap/i.test(tag),
       );
+
+      // An AlwaysAvailable event has no occurrence identity (occurrences [])
+      // and one window whose ends are null where unbounded.
+      const isAlways = vector.event.availabilityType === 'AlwaysAvailable';
 
       if (!isSkippedHour) {
         expect(
-          occurrences.map(x => [formatLocal(x.open), formatLocal(x.close)]),
+          isAlways
+            ? []
+            : occurrences.map(x => [formatLocal(x.open), formatLocal(x.close)]),
         ).toEqual(vector.occurrences);
 
         expect(
           mergeWindows(occurrences).map(x => [
-            formatLocal(x.open),
-            formatLocal(x.close),
+            formatBound(x.open),
+            formatBound(x.close),
           ]),
         ).toEqual(vector.windows);
       }

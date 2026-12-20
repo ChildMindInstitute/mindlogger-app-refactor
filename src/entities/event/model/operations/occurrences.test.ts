@@ -223,7 +223,7 @@ describe('listOccurrences and mergeWindows', () => {
     ]);
   });
 
-  it('all day as 00:00 to 00:00 with lengthDays 1 touches and merges across days', () => {
+  it('all day as 00:00 to 00:00 with lengthDays 1: touching windows stay separate', () => {
     const r = rule({
       timeFrom: hm(0),
       timeTo: hm(0),
@@ -233,7 +233,11 @@ describe('listOccurrences and mergeWindows', () => {
     });
     expect(
       pairs(mergeWindows(listOccurrences(r, d(2026, 12, 1), d(2027, 1, 1)))),
-    ).toEqual([[d(2026, 12, 10).getTime(), d(2026, 12, 12).getTime()]]);
+    ).toEqual([
+      [d(2026, 12, 10).getTime(), d(2026, 12, 11).getTime()],
+      [d(2026, 12, 11).getTime(), d(2026, 12, 12).getTime()],
+    ]);
+    expect(isOpenAt(r, d(2026, 12, 11))).toBe(true);
   });
 
   it('Iteration 4: weekly Mon 07:30 to Wed 08:00', () => {
@@ -264,11 +268,9 @@ describe('listOccurrences and mergeWindows', () => {
     ]);
   });
 
-  it('a legacy start == end window is listed but never opens', () => {
+  it('a legacy start == end window has no occurrence and never opens', () => {
     const r = rule({ timeFrom: hm(9), timeTo: hm(9), lengthDays: 0 });
-    const occ = listOccurrences(r, d(2026, 12, 10), d(2026, 12, 11));
-    expect(occ).toHaveLength(1);
-    expect(mergeWindows(occ)).toEqual([]);
+    expect(listOccurrences(r, d(2026, 12, 10), d(2026, 12, 11))).toEqual([]);
     expect(isOpenAt(r, d(2026, 12, 10, 9))).toBe(false);
   });
 });
