@@ -1,4 +1,4 @@
-import { isEqual, startOfDay } from 'date-fns';
+import { addDays, isEqual, startOfDay } from 'date-fns';
 import i18next from 'i18next';
 
 import { ActivityPipelineType } from '@app/abstract/lib/types/activityPipeline';
@@ -7,8 +7,15 @@ import {
   NotificationTriggerType,
   PeriodicityType,
 } from '@app/abstract/lib/types/event';
+import {
+  buildOccurrence,
+  Occurrence,
+  OccurrenceRule,
+  toOccurrenceRule,
+} from '@app/entities/event/model/operations/occurrences';
 import { DatesFromTo } from '@app/shared/lib/types/dateTime';
 import { ILogger } from '@app/shared/lib/types/logger';
+import { isSourceLess } from '@app/shared/lib/utils/dateTime';
 
 import { INotificationBuilder } from './INotificationBuilder';
 import { NotificationDaysExtractor } from './NotificationDaysExtractor';
@@ -72,11 +79,19 @@ export class NotificationBuilder implements INotificationBuilder {
     this.logger = logger;
   }
 
+  /**
+   * Notifications for one calendar day. With an occurrence (a window longer
+   * than a day), each setting fires on this day itself, triggers outside the
+   * occurrence are dropped, and completion is read against the whole
+   * occurrence. Without one, the day is an open day and an overnight window's
+   * settings may fall on the next day, as before.
+   */
   private processEventDay(
     day: Date,
     event: ScheduleEvent,
     entity: Entity,
     targetSubjectId: string | null,
+    occurrence?: Occurrence,
   ): NotificationDescriber[] {
     const activityId: string | null =
       entity.pipelineType === ActivityPipelineType.Regular ? entity.id : null;
@@ -94,12 +109,11 @@ export class NotificationBuilder implements INotificationBuilder {
 
     const result: NotificationDescriber[] = [];
 
-    const currentInterval: DatesFromTo = this.utility.getAvailabilityInterval(
-      day,
-      event,
-    );
+    const currentInterval: DatesFromTo = occurrence
+      ? { from: occurrence.accessFrom, to: occurrence.close }
+      : this.utility.getAvailabilityInterval(day, event);
 
-    const isSpread = this.utility.isSpreadToNextDay(event);
+    const isSpread = !occurrence && this.utility.isSpreadToNextDay(event);
 
     for (const eventNotification of eventNotifications) {
       const { from, to, at, triggerType } = eventNotification;
@@ -115,9 +129,18 @@ export class NotificationBuilder implements INotificationBuilder {
       }
 
       if (triggerType === NotificationTriggerType.RANDOM) {
-        randomBorderType = !isSpread
-          ? 'both-in-current-day'
-          : this.utility.getRandomBorderType(event, eventNotification)!;
+        if (occurrence) {
+          randomBorderType = isSourceLess({
+            timeSource: to!,
+            timeTarget: from!,
+          })
+            ? 'from-current-to-next'
+            : 'both-in-current-day';
+        } else {
+          randomBorderType = !isSpread
+            ? 'both-in-current-day'
+            : this.utility.getRandomBorderType(event, eventNotification)!;
+        }
 
         triggerAt = this.utility.getTriggerAtForRandom(
           day,
@@ -132,6 +155,13 @@ export class NotificationBuilder implements INotificationBuilder {
           );
           continue;
         }
+      }
+
+      if (
+        occurrence &&
+        (triggerAt! < occurrence.open || triggerAt! >= occurrence.close)
+      ) {
+        continue;
       }
 
       const notification: NotificationDescriber =
@@ -172,6 +202,36 @@ export class NotificationBuilder implements INotificationBuilder {
     return result;
   }
 
+  /** Notifications on every day a multi-day occurrence is open (Mike's ruling). */
+  private processOccurrenceDays(
+    openDay: Date,
+    rule: OccurrenceRule,
+    event: ScheduleEvent,
+    entity: Entity,
+    targetSubjectId: string | null,
+  ): NotificationDescriber[] {
+    const occurrence = buildOccurrence(rule, openDay);
+    const result: NotificationDescriber[] = [];
+
+    for (
+      let day = startOfDay(openDay);
+      day < occurrence.close;
+      day = addDays(day, 1)
+    ) {
+      result.push(
+        ...this.processEventDay(
+          day,
+          event,
+          entity,
+          targetSubjectId,
+          occurrence,
+        ),
+      );
+    }
+
+    return result;
+  }
+
   private processEvent(
     event: ScheduleEvent,
     entity: Entity,
@@ -190,6 +250,10 @@ export class NotificationBuilder implements INotificationBuilder {
     }
 
     const scheduledDay = startOfDay(event.scheduledAt);
+
+    const rule = toOccurrenceRule(event);
+
+    const isMultiDay = (rule.lengthDays ?? 0) > 1;
 
     const firstScheduleDay = this.utility.currentDay;
 
@@ -223,7 +287,12 @@ export class NotificationBuilder implements INotificationBuilder {
 
     const isOnceEvent = periodicity === PeriodicityType.Once;
 
-    if (isOnceEvent && scheduledDay < this.utility.yesterday) {
+    // A multi-day once window keeps notifying while it is still open.
+    const isOnceOver = isMultiDay
+      ? buildOccurrence(rule, scheduledDay).close < this.utility.yesterday
+      : scheduledDay < this.utility.yesterday;
+
+    if (isOnceEvent && isOnceOver) {
       eventResult.breakReason = BreakReason.ScheduledDayIsLessThanYesterday;
       return eventResult;
     }
@@ -262,12 +331,15 @@ export class NotificationBuilder implements INotificationBuilder {
     }
 
     if (isOnceEvent) {
-      const notifications = this.processEventDay(
-        scheduledDay,
-        event,
-        entity,
-        targetSubjectId,
-      );
+      const notifications = isMultiDay
+        ? this.processOccurrenceDays(
+            scheduledDay,
+            rule,
+            event,
+            entity,
+            targetSubjectId,
+          )
+        : this.processEventDay(scheduledDay, event, entity, targetSubjectId);
 
       eventResult.notifications.push(...notifications);
 
@@ -289,6 +361,7 @@ export class NotificationBuilder implements INotificationBuilder {
         eventDayTo,
         periodicity,
         scheduledDay,
+        rule,
       );
 
       const reminderDays = this.notificationDaysExtractor.extractForReminders(
@@ -316,12 +389,15 @@ export class NotificationBuilder implements INotificationBuilder {
       );
 
       for (const day of eventDays) {
-        const notifications = this.processEventDay(
-          day,
-          event,
-          entity,
-          targetSubjectId,
-        );
+        const notifications = isMultiDay
+          ? this.processOccurrenceDays(
+              day,
+              rule,
+              event,
+              entity,
+              targetSubjectId,
+            )
+          : this.processEventDay(day, event, entity, targetSubjectId);
         eventResult.notifications.push(...notifications);
 
         const currentReminder = reminders.find(x => isEqual(x.eventDay, day));

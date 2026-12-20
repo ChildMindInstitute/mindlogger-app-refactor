@@ -1,0 +1,164 @@
+import { addDays } from 'date-fns';
+
+import {
+  AvailabilityType,
+  NotificationTriggerType,
+  PeriodicityType,
+} from '@app/abstract/lib/types/event';
+import { getDefaultScheduledDateCalculator } from '@app/entities/event/model/operations/scheduledDateCalculatorInstance';
+import {
+  InactiveReason,
+  ScheduleEvent,
+} from '@app/entities/notification/lib/types/notificationBuilder';
+
+import { createBuilder, getEmptyEvent, getEventEntity } from './testHelpers';
+import { INotificationBuilder } from '../INotificationBuilder';
+
+const mockNow = (builder: INotificationBuilder, now: Date) => {
+  //@ts-ignore
+  builder.utility.now = new Date(now);
+  //@ts-ignore
+  builder.reminderCreator.utility.now = new Date(now);
+  //@ts-ignore
+  builder.notificationDaysExtractor.utility.now = new Date(now);
+};
+
+const scheduledAtFor = (event: ScheduleEvent, now: Date) => {
+  const calculator = getDefaultScheduledDateCalculator();
+  //@ts-ignore
+  calculator.getNow = jest.fn().mockReturnValue(new Date(now));
+  return calculator.calculate(event, false);
+};
+
+const fixedAt = (hours: number, minutes = 0) => ({
+  triggerType: NotificationTriggerType.FIXED,
+  at: { hours, minutes },
+  from: null,
+  to: null,
+});
+
+const build = (event: ScheduleEvent, now: Date, completedAt?: Date) => {
+  event.scheduledAt = scheduledAtFor(event, now);
+  const builder = createBuilder(getEventEntity(event), completedAt);
+  mockNow(builder, now);
+  return builder.build().events[0];
+};
+
+const triggers = (result: ReturnType<typeof build>) =>
+  result.notifications.map(x => new Date(x.scheduledAt).toString());
+
+const at = (day: Date, hours: number, minutes = 0) =>
+  new Date(day.getFullYear(), day.getMonth(), day.getDate(), hours, minutes);
+
+describe('NotificationBuilder: schedule model (lengthDays, interval, weekdays)', () => {
+  const today = new Date(2026, 11, 1); // Tue 2026-12-01
+  const now = at(today, 8);
+
+  it('notifies on every day of a multi-day once window, inside the window only', () => {
+    const event = getEmptyEvent();
+    event.availability.availabilityType = AvailabilityType.ScheduledAccess;
+    event.availability.periodicityType = PeriodicityType.Once;
+    event.availability.timeFrom = { hours: 9, minutes: 0 };
+    event.availability.timeTo = { hours: 17, minutes: 0 };
+    event.availability.lengthDays = 4; // Dec 1 09:00 to Dec 5 17:00
+    event.selectedDate = today;
+    // 08:00 falls before the open on day 1; 18:00 after the close on day 5
+    event.notificationSettings.notifications = [fixedAt(8), fixedAt(18)];
+
+    const result = build(event, now);
+
+    expect(triggers(result)).toEqual(
+      [
+        at(today, 18),
+        at(addDays(today, 1), 8),
+        at(addDays(today, 1), 18),
+        at(addDays(today, 2), 8),
+        at(addDays(today, 2), 18),
+        at(addDays(today, 3), 8),
+        at(addDays(today, 3), 18),
+        at(addDays(today, 4), 8),
+      ].map(x => x.toString()),
+    );
+  });
+
+  it('keeps notifying a multi-day once window that opened three days ago', () => {
+    const event = getEmptyEvent();
+    event.availability.availabilityType = AvailabilityType.ScheduledAccess;
+    event.availability.periodicityType = PeriodicityType.Once;
+    event.availability.timeFrom = { hours: 9, minutes: 0 };
+    event.availability.timeTo = { hours: 17, minutes: 0 };
+    event.availability.lengthDays = 4;
+    event.selectedDate = addDays(today, -3);
+    event.notificationSettings.notifications = [fixedAt(12)];
+
+    const result = build(event, now);
+
+    expect(result.breakReason).toBeUndefined();
+    const active = result.notifications.filter(x => x.isActive);
+    // Nov 28 09:00 to Dec 2 17:00: today's and tomorrow's noon are ahead
+    expect(active.map(x => new Date(x.scheduledAt).toString())).toEqual([
+      at(today, 12).toString(),
+      at(addDays(today, 1), 12).toString(),
+    ]);
+  });
+
+  it('marks every day of an occurrence completed once it is completed', () => {
+    const event = getEmptyEvent();
+    event.availability.availabilityType = AvailabilityType.ScheduledAccess;
+    event.availability.periodicityType = PeriodicityType.Once;
+    event.availability.timeFrom = { hours: 9, minutes: 0 };
+    event.availability.timeTo = { hours: 17, minutes: 0 };
+    event.availability.lengthDays = 2;
+    event.selectedDate = today;
+    event.notificationSettings.notifications = [fixedAt(12)];
+
+    const result = build(event, at(today, 13), at(today, 10));
+
+    expect(
+      result.notifications.map(x => [x.isActive, x.inactiveReason]),
+    ).toEqual([
+      // today's noon is already past at 13:00
+      [false, InactiveReason.Outdated],
+      [false, InactiveReason.ActivityCompleted],
+      [false, InactiveReason.ActivityCompleted],
+    ]);
+  });
+
+  it('notifies only on the days an every-3-days rule opens', () => {
+    const event = getEmptyEvent();
+    event.availability.availabilityType = AvailabilityType.ScheduledAccess;
+    event.availability.periodicityType = PeriodicityType.Daily;
+    event.availability.timeFrom = { hours: 9, minutes: 0 };
+    event.availability.timeTo = { hours: 17, minutes: 0 };
+    event.availability.startDate = today;
+    event.availability.interval = 3;
+    event.notificationSettings.notifications = [fixedAt(12)];
+
+    const result = build(event, now);
+
+    expect(triggers(result)).toEqual(
+      [0, 3, 6, 9, 12].map(n => at(addDays(today, n), 12).toString()),
+    );
+  });
+
+  it('notifies on each day of a weekly Mon + Thu set', () => {
+    const event = getEmptyEvent();
+    event.availability.availabilityType = AvailabilityType.ScheduledAccess;
+    event.availability.periodicityType = PeriodicityType.Weekly;
+    event.availability.timeFrom = { hours: 9, minutes: 0 };
+    event.availability.timeTo = { hours: 17, minutes: 0 };
+    event.availability.weekdays = [1, 4];
+    event.selectedDate = addDays(today, -1); // Mon 2026-11-30
+    event.notificationSettings.notifications = [fixedAt(12)];
+
+    const result = build(event, now);
+
+    const days = result.notifications
+      .filter(x => x.isActive)
+      .map(x => new Date(x.scheduledAt).getDay());
+    expect(days.length).toBeGreaterThan(0);
+    expect(days.every(day => day === 1 || day === 4)).toBe(true);
+    expect(days).toContain(1);
+    expect(days).toContain(4);
+  });
+});
