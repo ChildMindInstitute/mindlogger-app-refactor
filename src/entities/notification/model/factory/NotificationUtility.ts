@@ -17,6 +17,10 @@ import {
   AvailabilityType,
   PeriodicityType,
 } from '@app/abstract/lib/types/event';
+import {
+  buildOccurrence,
+  toOccurrenceRule,
+} from '@app/entities/event/model/operations/occurrences';
 import { DatesFromTo, HourMinute } from '@app/shared/lib/types/dateTime';
 import {
   getDiff,
@@ -314,6 +318,14 @@ export class NotificationUtility {
       event.availability.availabilityType === AvailabilityType.AlwaysAvailable
     ) {
       return { from: new Date(eventDay), to: this.getEndOfDay(eventDay) };
+    }
+
+    // A window longer than a day is one interval from its open to its close,
+    // so a reminder on any of its days falls inside it.
+    const rule = toOccurrenceRule(event);
+    if ((rule.lengthDays ?? 0) > 1) {
+      const occurrence = buildOccurrence(rule, startOfDay(eventDay));
+      return { from: occurrence.accessFrom, to: occurrence.close };
     }
 
     const isSpread = this.isSpreadToNextDay(event);

@@ -441,3 +441,19 @@ export function toOccurrenceRule(event: OccurrenceEventInput): OccurrenceRule {
     ...derived,
   };
 }
+
+/**
+ * The live occurrence a respondent is working in: the newest one. A
+ * completion counts against every occurrence live when it was made, so if any
+ * live occurrence is still uncompleted, the newest one is.
+ */
+export function latestLiveOccurrence(
+  rule: OccurrenceRule,
+  now: Date,
+): Occurrence | null {
+  const next = new Date(now.getTime() + 1);
+  const live = listOccurrences(rule, now, next).filter(
+    x => x.accessFrom <= now && now < x.close,
+  );
+  return live[live.length - 1] ?? null;
+}

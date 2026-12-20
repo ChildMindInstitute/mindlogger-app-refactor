@@ -1,12 +1,4 @@
-import {
-  addDays,
-  addMonths,
-  addWeeks,
-  isEqual,
-  subDays,
-  subMonths,
-  subWeeks,
-} from 'date-fns';
+import { addDays, subDays, subMonths, subWeeks } from 'date-fns';
 
 import { EntityProgression } from '@app/abstract/lib/types/entityProgress';
 import {
@@ -147,6 +139,7 @@ export class NotificationDaysExtractor {
     eventDayTo: Date | null,
     periodicity: PeriodicityType,
     scheduledDay: Date,
+    rule?: OccurrenceRule,
   ): Date[] {
     let eventDays: Date[] = [];
 
@@ -178,45 +171,28 @@ export class NotificationDaysExtractor {
       }
     }
 
-    if (
-      periodicity === PeriodicityType.Always ||
-      periodicity === PeriodicityType.Daily
-    ) {
-      let day = reminderStartDay;
+    const occurrenceRule: OccurrenceRule =
+      rule ??
+      toOccurrenceRule({
+        availability: {
+          availabilityType: AvailabilityType.ScheduledAccess,
+          periodicityType: periodicity,
+          timeFrom: null,
+          timeTo: null,
+          startDate: eventDayFrom,
+          endDate: eventDayTo,
+        },
+        selectedDate: scheduledDay,
+      });
 
-      while (day <= dayTo) {
+    for (let day = reminderStartDay; day <= dayTo; day = addDays(day, 1)) {
+      const opens =
+        periodicity === PeriodicityType.Always || opensOn(occurrenceRule, day);
+      const inWeekdaysWindow =
+        periodicity !== PeriodicityType.Weekdays ||
+        day >= this.utility.aWeekAgoDay;
+      if (opens && inWeekdaysWindow) {
         eventDays.push(day);
-        day = addDays(day, 1);
-      }
-    }
-
-    if (periodicity === PeriodicityType.Weekly) {
-      let day = reminderStartDay;
-
-      while (day <= dayTo) {
-        eventDays.push(day);
-        day = addWeeks(day, 1);
-      }
-    }
-
-    if (periodicity === PeriodicityType.Weekdays) {
-      let day = reminderStartDay;
-
-      while (day <= dayTo) {
-        const found = this.utility.weekDays.find(x => isEqual(x, day));
-        if (found && day >= this.utility.aWeekAgoDay) {
-          eventDays.push(day);
-        }
-        day = addDays(day, 1);
-      }
-    }
-
-    if (periodicity === PeriodicityType.Monthly) {
-      let day = reminderStartDay;
-
-      while (day <= dayTo) {
-        eventDays.push(day);
-        day = addMonths(day, 1);
       }
     }
 

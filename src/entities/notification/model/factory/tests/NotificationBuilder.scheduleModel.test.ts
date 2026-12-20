@@ -8,6 +8,7 @@ import {
 import { getDefaultScheduledDateCalculator } from '@app/entities/event/model/operations/scheduledDateCalculatorInstance';
 import {
   InactiveReason,
+  NotificationType,
   ScheduleEvent,
 } from '@app/entities/notification/lib/types/notificationBuilder';
 
@@ -160,5 +161,28 @@ describe('NotificationBuilder: schedule model (lengthDays, interval, weekdays)',
     expect(days.every(day => day === 1 || day === 4)).toBe(true);
     expect(days).toContain(1);
     expect(days).toContain(4);
+  });
+
+  it('fires an incomplete-activity reminder on day 2 of a 5-day window', () => {
+    const event = getEmptyEvent();
+    event.availability.availabilityType = AvailabilityType.ScheduledAccess;
+    event.availability.periodicityType = PeriodicityType.Once;
+    event.availability.timeFrom = { hours: 9, minutes: 0 };
+    event.availability.timeTo = { hours: 17, minutes: 0 };
+    event.availability.lengthDays = 4; // Dec 1 09:00 to Dec 5 17:00
+    event.selectedDate = today;
+    event.notificationSettings.reminder = {
+      activityIncomplete: 1,
+      reminderTime: { hours: 10, minutes: 0 },
+    };
+
+    const result = build(event, now);
+
+    const reminders = result.notifications.filter(
+      x => x.type === NotificationType.Reminder,
+    );
+    expect(
+      reminders.map(x => [new Date(x.scheduledAt).toString(), x.isActive]),
+    ).toEqual([[at(addDays(today, 1), 10).toString(), true]]);
   });
 });

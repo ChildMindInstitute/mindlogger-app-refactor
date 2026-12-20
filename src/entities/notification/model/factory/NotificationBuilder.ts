@@ -370,6 +370,7 @@ export class NotificationBuilder implements INotificationBuilder {
         eventDayTo,
         periodicity,
         scheduledDay,
+        rule,
       );
 
       const reminders = this.reminderCreator.create(

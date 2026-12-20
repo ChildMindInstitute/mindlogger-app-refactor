@@ -3,7 +3,10 @@ import { addDays, startOfDay } from 'date-fns';
 import { AvailabilityType } from '@app/abstract/lib/types/event';
 import { isSourceLessOrEqual } from '@app/shared/lib/utils/dateTime';
 
-import { currentOccurrence, toOccurrenceRule } from './operations/occurrences';
+import {
+  latestLiveOccurrence,
+  toOccurrenceRule,
+} from './operations/occurrences';
 import { ScheduleEvent } from '../lib/types/event';
 
 interface IDayOverlapDetector {
@@ -30,10 +33,11 @@ export class AvailableToEvaluator {
       return null;
     }
 
-    // The live occurrence's close covers every shape: overnight, multi-day,
-    // and the end-date clip. The evaluator is only asked about events in the
-    // available group, which always have one.
-    const live = currentOccurrence(toOccurrenceRule(event), this.getNow());
+    // The close of the occurrence the respondent works in (the newest live
+    // one, the same occurrence the answer's scheduledTime names) covers every
+    // shape: overnight, multi-day and the end-date clip. The evaluator is only
+    // asked about events in the available group, which always have one.
+    const live = latestLiveOccurrence(toOccurrenceRule(event), this.getNow());
 
     if (live) {
       return live.close;
