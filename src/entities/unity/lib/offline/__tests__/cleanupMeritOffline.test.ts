@@ -1,4 +1,7 @@
+import { FileSystem } from 'react-native-file-access';
+
 import {
+  clearAllMeritOfflineData,
   removeMissingMeritApplets,
   removeMissingMeritItems,
   removeUnusedMeritFiles,
@@ -116,6 +119,59 @@ describe('cleanupMeritOffline', () => {
       expect(record.getItemIds()).toEqual(['item-1']);
       expect(mockPaths.has('/documents/merit/item-1')).toBe(true);
       expect(mockPaths.has('/documents/merit/item-2')).toBe(false);
+    });
+  });
+
+  // Runs when a different user logs in (not on log out), so the next user
+  // starts with no MERIT files from the previous one.
+  describe('clearAllMeritOfflineData', () => {
+    it('deletes every item folder, the merit folder and all entries', async () => {
+      addItemFolder('item-1', ['image.png', 'sound.wav']);
+      addItemFolder('item-2', ['image.png']);
+      const record = createRecordWith({
+        'item-1': 'applet-1',
+        'item-2': 'applet-2',
+      });
+
+      await clearAllMeritOfflineData(record);
+
+      expect(mockPaths.has('/documents/merit')).toBe(false);
+      expect([...mockPaths]).toEqual([]);
+      expect(record.getItemIds()).toEqual([]);
+    });
+
+    it("leaves the app's other documents alone", async () => {
+      addItemFolder('item-1', ['image.png']);
+      mockPaths.add('/documents/other');
+      mockPaths.add('/documents/other/answer.json');
+      const record = createRecordWith({ 'item-1': 'applet-1' });
+
+      await clearAllMeritOfflineData(record);
+
+      expect(mockPaths.has('/documents/merit')).toBe(false);
+      expect(mockPaths.has('/documents/other/answer.json')).toBe(true);
+    });
+
+    it('clears the entries when nothing was ever downloaded', async () => {
+      const record = createRecordWith({ 'item-1': 'applet-1' });
+
+      await clearAllMeritOfflineData(record);
+
+      expect(record.getItemIds()).toEqual([]);
+    });
+
+    it('still clears the entries when deleting the files fails', async () => {
+      addItemFolder('item-1', ['image.png']);
+      const record = createRecordWith({ 'item-1': 'applet-1' });
+      const lsSpy = jest
+        .spyOn(FileSystem, 'ls')
+        .mockRejectedValueOnce(new Error('disk error'));
+
+      await clearAllMeritOfflineData(record);
+
+      // Nothing points at files that may or may not still be there.
+      expect(record.getItemIds()).toEqual([]);
+      lsSpy.mockRestore();
     });
   });
 });
