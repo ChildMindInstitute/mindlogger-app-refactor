@@ -20,7 +20,7 @@ const SOURCE = {
   appletVersion: '2.1.0',
 };
 // What the task about to open expects: the config the files came from.
-const EXPECTED = { configText: CONFIG, appletVersion: SOURCE.appletVersion };
+const EXPECTED = { configText: CONFIG };
 
 // A record where ITEM_ID's download started but never finished.
 const createStartedRecord = () => {
@@ -67,11 +67,6 @@ describe('checkMeritOfflineReady', () => {
       makeRecord: createStartedRecord,
     },
     {
-      when: 'the applet version changed',
-      reason: 'outdated',
-      appletVersion: '2.2.0',
-    },
-    {
       // e.g. a resumed activity still runs the config from before an update
       when: 'the config differs from the one the files came from',
       reason: 'outdated',
@@ -88,14 +83,13 @@ describe('checkMeritOfflineReady', () => {
       reason,
       makeRecord = createCompleteRecord,
       configText = CONFIG,
-      appletVersion = SOURCE.appletVersion,
       onDisk = true,
     }) => {
       mockFileSystem.exists.mockResolvedValue(onDisk);
 
       const result = await checkMeritOfflineReady(
         ITEM_ID,
-        { configText, appletVersion },
+        { configText },
         makeRecord(),
       );
 

@@ -6,8 +6,8 @@
  * 1. Is there a record for this task?           no -> "not-downloaded"
  * 2. Did that download finish? ("complete" is
  *    only set once every file downloaded)       no -> "incomplete"
- * 3. Was it made from this exact config and
- *    applet version? (fingerprint + version)    no -> "outdated"
+ * 3. Was it made from this exact config?
+ *    (config fingerprint)                       no -> "outdated"
  * 4. Are the recorded files still on the phone?  no -> "missing-files"
  *
  * Steps 2 and 3 together prove every file in the current config was
@@ -26,7 +26,7 @@ export type MeritOfflineNotReadyReason =
   | 'not-downloaded'
   // A download started but didn't finish.
   | 'incomplete'
-  // Downloaded for an older config or applet version.
+  // Downloaded for a different config.
   | 'outdated'
   // Marked complete, but a file is no longer on disk.
   | 'missing-files';
@@ -38,12 +38,11 @@ export type MeritOfflineCheckResult =
 /**
  * Returns the saved entry if the task can run offline, or why it can't.
  * `configText` is the config Unity will load (a resumed activity's may be
- * older than the current version); `appletVersion` is from the cached applet
- * details.
+ * older than the current version).
  */
 export const checkMeritOfflineReady = async (
   itemId: string,
-  expected: { configText: string; appletVersion: string },
+  expected: { configText: string },
   record: IMeritOfflineRecord,
 ): Promise<MeritOfflineCheckResult> => {
   const entry = record.get(itemId);
@@ -58,13 +57,10 @@ export const checkMeritOfflineReady = async (
     return { ready: false, reason: 'incomplete' };
   }
 
-  // Step 3: the files are for a different config or applet version, e.g.
-  // the applet changed since we downloaded, or a resumed activity runs an
-  // older config than the files were downloaded for.
-  if (
-    entry.configHash !== getMeritConfigHash(expected.configText) ||
-    entry.appletVersion !== expected.appletVersion
-  ) {
+  // Step 3: the files are for a different config, e.g. the task changed
+  // since we downloaded, or a resumed activity runs an older config than the
+  // files were downloaded for.
+  if (entry.configHash !== getMeritConfigHash(expected.configText)) {
     return { ready: false, reason: 'outdated' };
   }
 

@@ -3,8 +3,8 @@
  * refresh, in the background, so the refresh itself never waits on it.
  *
  * For each MERIT item:
- *   - ready (checkMeritOfflineReady: complete, same config and applet version,
- *     files on disk) -> skip
+ *   - ready (checkMeritOfflineReady: complete, same config, files on disk)
+ *     -> skip
  *   - otherwise -> download its files, recording each one as it finishes,
  *     then mark it complete and delete files an older config used that this
  *     one doesn't
@@ -97,7 +97,7 @@ export const syncMeritOfflineAssets = async (
   for (const { itemId, configText } of items) {
     // Wait for any download of this item that's already running, then check
     // whether one is still needed (the running one may have been for an older
-    // applet version). The check reads the disk, so another sync could start
+    // config). The check reads the disk, so another sync could start
     // this item meanwhile: only decide once nothing is running.
     let isReady = false;
     for (;;) {
@@ -108,7 +108,7 @@ export const syncMeritOfflineAssets = async (
       }
       const check = await checkMeritOfflineReady(
         itemId,
-        { configText, appletVersion },
+        { configText },
         record,
       );
       if (!inFlightDownloads.has(itemId)) {

@@ -65,7 +65,7 @@ export const prepareMeritOffline = async (
     return { status: 'skipped' };
   }
 
-  const expected = { configText, appletVersion };
+  const expected = { configText };
 
   // Usually refresh already downloaded everything.
   const check = await checkMeritOfflineReady(itemId, expected, record);
@@ -82,8 +82,8 @@ export const prepareMeritOffline = async (
 
   // Download what's missing in the background so the task is ready offline
   // next time. Unity doesn't wait for it: it loads from the web this time.
-  // Not for "outdated": the files are for a different config or version, and
-  // refresh keeps them current. A resumed activity runs an older config, and
+  // Not for "outdated": the files are for a different config, and refresh
+  // keeps them current. A resumed activity runs an older config, and
   // downloading that would replace the current files.
   if (check.reason !== 'outdated' && (await isOnline())) {
     syncMeritOfflineAssets(

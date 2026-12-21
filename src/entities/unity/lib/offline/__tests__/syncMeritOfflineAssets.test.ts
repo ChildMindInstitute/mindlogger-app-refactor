@@ -1,6 +1,7 @@
 import { removeUnusedMeritFiles } from '../cleanupMeritOffline';
 import { DownloadedMeritAsset, downloadMeritTask } from '../downloadMeritTask';
 import { IMeritOfflineRecord } from '../IMeritOfflineRecord';
+import { getMeritConfigHash } from '../MeritOfflineRecord';
 import { syncMeritOfflineAssets } from '../syncMeritOfflineAssets';
 import {
   MeritMocks,
@@ -70,9 +71,15 @@ const waitForDownloadStart = async () => {
   }
 };
 
-// Syncs ITEM for applet-1 at the given version.
-const syncItem = (record: IMeritOfflineRecord, version = VERSION) =>
-  syncMeritOfflineAssets(APPLET_ID, [ITEM], version, record);
+// ITEM after its task was edited: same item, different config.
+const NEWER_ITEM = { ...ITEM, configText: '{ "m_sTaskName": "MiniTask v2" }' };
+
+// Syncs an item (ITEM by default) for applet-1 at the given version.
+const syncItem = (
+  record: IMeritOfflineRecord,
+  version = VERSION,
+  item = ITEM,
+) => syncMeritOfflineAssets(APPLET_ID, [item], version, record);
 
 // A record where ITEM has already been downloaded once at VERSION. Clears
 // that first download from the mock so tests only see what happens next.
@@ -120,13 +127,23 @@ describe('syncMeritOfflineAssets', () => {
     expect(mockDownloadMeritTask).not.toHaveBeenCalled();
   });
 
-  it('downloads again when the applet version changes', async () => {
+  it('downloads again when the config changes', async () => {
+    const record = await createSyncedRecord();
+
+    await syncItem(record, VERSION, NEWER_ITEM);
+
+    expect(mockDownloadMeritTask).toHaveBeenCalledTimes(1);
+    expect(record.get(ITEM.itemId)?.configHash).toBe(
+      getMeritConfigHash(NEWER_ITEM.configText),
+    );
+  });
+
+  it('does not download again when only the applet version changes', async () => {
     const record = await createSyncedRecord();
 
     await syncItem(record, '2.2.0');
 
-    expect(mockDownloadMeritTask).toHaveBeenCalledTimes(1);
-    expect(record.get(ITEM.itemId)?.appletVersion).toBe('2.2.0');
+    expect(mockDownloadMeritTask).not.toHaveBeenCalled();
   });
 
   it('downloads again when saved files were deleted from disk', async () => {
@@ -183,13 +200,14 @@ describe('syncMeritOfflineAssets', () => {
     expect(mockDownloadMeritTask).toHaveBeenCalledTimes(1);
   });
 
-  it('downloads the newer version after waiting for an overlapping older one', async () => {
+  it('downloads the newer config after waiting for an overlapping older one', async () => {
     const record = createRecord();
     const finishDownload = holdNextDownload();
 
-    // A refresh brings version 2.2.0 while 2.1.0 is still downloading.
+    // A refresh brings a newer config (in version 2.2.0) while the older one
+    // is still downloading.
     const firstSync = syncItem(record);
-    const secondSync = syncItem(record, '2.2.0');
+    const secondSync = syncItem(record, '2.2.0', NEWER_ITEM);
 
     await waitForDownloadStart();
     finishDownload();
@@ -197,6 +215,7 @@ describe('syncMeritOfflineAssets', () => {
 
     expect(mockDownloadMeritTask).toHaveBeenCalledTimes(2);
     expect(record.get(ITEM.itemId)).toMatchObject({
+      configHash: getMeritConfigHash(NEWER_ITEM.configText),
       appletVersion: '2.2.0',
       complete: true,
     });

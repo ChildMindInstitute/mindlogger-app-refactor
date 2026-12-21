@@ -242,11 +242,11 @@ only renamed once complete, so a file at its real path is always whole.
 
 A download goes `start` (fresh entry, no files) -> `addAsset` (once per file as
 it lands) -> `markComplete` (every file is in). A record that's complete and
-matches the config being loaded and the current applet version, with every
-file still on disk, is up to date (`checkMeritOfflineReady`, used by both the
-refresh and the task launch). The version alone isn't enough: a resumed
-activity keeps running the config from when it was started, which can be older
-than the current version.
+matches the config being loaded, with every file still on disk, is up to date
+(`checkMeritOfflineReady`, used by both the refresh and the task launch). A
+resumed activity keeps running the config from when it was started, which can
+be older than the current one. The saved `appletVersion` is only a note of
+which version the files came from.
 
 ### When a task opens
 
