@@ -103,6 +103,40 @@ describe('NotificationBuilder: schedule model (lengthDays, interval, weekdays)',
     ]);
   });
 
+  it('keeps notifying an every-5-days window of 3 days that opened two days ago', () => {
+    // Opens Nov 29, Dec 4, Dec 9 ...; each closes 3 days later at 17:00.
+    // Today (Dec 1) is day 3 of the Nov 29 window, which no day from
+    // yesterday on opens: only the long-window lookback reaches it.
+    const event = getEmptyEvent();
+    event.availability.availabilityType = AvailabilityType.ScheduledAccess;
+    event.availability.periodicityType = PeriodicityType.Daily;
+    event.availability.timeFrom = { hours: 9, minutes: 0 };
+    event.availability.timeTo = { hours: 17, minutes: 0 };
+    event.availability.interval = 5;
+    event.availability.lengthDays = 3;
+    event.availability.startDate = addDays(today, -2);
+    event.availability.endDate = addDays(today, 60);
+    event.notificationSettings.notifications = [fixedAt(12)];
+
+    const result = build(event, now);
+
+    expect(result.breakReason).toBeUndefined();
+    const active = result.notifications
+      .filter(x => x.isActive)
+      .slice(0, 6)
+      .map(x => new Date(x.scheduledAt).toString());
+    expect(active).toEqual(
+      [
+        at(today, 12),
+        at(addDays(today, 1), 12),
+        at(addDays(today, 3), 12),
+        at(addDays(today, 4), 12),
+        at(addDays(today, 5), 12),
+        at(addDays(today, 6), 12),
+      ].map(x => x.toString()),
+    );
+  });
+
   it('marks every day of an occurrence completed once it is completed', () => {
     const event = getEmptyEvent();
     event.availability.availabilityType = AvailabilityType.ScheduledAccess;

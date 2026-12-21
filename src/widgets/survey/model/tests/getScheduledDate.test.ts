@@ -40,6 +40,20 @@ describe('getScheduledDate: the occurrence an answer is given in', () => {
     );
   });
 
+  it('with overlapping live occurrences is the newest open', () => {
+    // Daily 09:00-17:00 lasting 2 days: at Dec 5 12:00 the occurrences that
+    // opened Dec 3, Dec 4 and Dec 5 are all live; the answer belongs to Dec 5.
+    jest.useFakeTimers().setSystemTime(new Date(2026, 11, 5, 12, 0));
+    const overlapping = event({
+      timeFrom: { hours: 9, minutes: 0 },
+      timeTo: { hours: 17, minutes: 0 },
+      lengthDays: 2,
+    });
+    expect(
+      getScheduledDate(new ScheduledDateCalculator(), overlapping),
+    ).toEqual(new Date(2026, 11, 5, 9, 0).valueOf());
+  });
+
   it('inside a multi-day once window is the open on the day it opened', () => {
     jest.useFakeTimers().setSystemTime(new Date(2026, 11, 3, 12, 0));
     const once = event({
