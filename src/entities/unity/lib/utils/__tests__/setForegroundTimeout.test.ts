@@ -54,6 +54,61 @@ describe('setForegroundTimeout', () => {
     expect(callback).toHaveBeenCalledTimes(1);
   });
 
+  // The phone pauses timers in the background, so no time passes while the
+  // app is away; when it comes back, Unity must still get the full delay
+  // rather than the error firing straight away (M2-11369).
+  test('starts a fresh delay when the app returns, even with timers paused', () => {
+    setForegroundTimeout(callback, 1000);
+    jest.advanceTimersByTime(600);
+
+    setAppState('background');
+    changeAppState('background');
+    // Timers paused: no time passes while away.
+    setAppState('active');
+    changeAppState('active');
+
+    jest.advanceTimersByTime(400);
+    expect(callback).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(600);
+    expect(callback).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not count down while the app is away', () => {
+    setForegroundTimeout(callback, 1000);
+
+    setAppState('background');
+    changeAppState('background');
+    jest.advanceTimersByTime(5000);
+
+    expect(callback).not.toHaveBeenCalled();
+  });
+
+  test('waits for the app to come forward when started in the background', () => {
+    setAppState('background');
+    setForegroundTimeout(callback, 1000);
+
+    jest.advanceTimersByTime(5000);
+    expect(callback).not.toHaveBeenCalled();
+
+    setAppState('active');
+    changeAppState('active');
+    jest.advanceTimersByTime(1000);
+    expect(callback).toHaveBeenCalledTimes(1);
+  });
+
+  test('fires only once and stops listening afterwards', () => {
+    setForegroundTimeout(callback, 1000);
+    jest.advanceTimersByTime(1000);
+
+    changeAppState('background');
+    changeAppState('active');
+    jest.advanceTimersByTime(1000);
+
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(removeListener).toHaveBeenCalled();
+  });
+
   test('cancelling stops it from firing', () => {
     const cancel = setForegroundTimeout(callback, 1000);
 
