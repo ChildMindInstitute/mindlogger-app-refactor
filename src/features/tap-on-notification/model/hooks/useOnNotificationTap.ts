@@ -248,7 +248,7 @@ export function useOnNotificationTap({
             queryClient,
             progressions,
             responseTimes,
-            LogTrigger.ScheduleUpdated,
+            LogTrigger.AppletUpdated,
           );
         })
         .then(() => getDefaultLogger().send());
@@ -276,7 +276,21 @@ export function useOnNotificationTap({
             queryClient,
             progressions,
             responseTimes,
-            LogTrigger.AppletUpdated,
+            LogTrigger.ScheduleUpdated,
+          );
+        })
+        .then(() => getDefaultLogger().send());
+    },
+    'assignments-updated': () => {
+      navigator.navigate('Applets', undefined, { pop: true });
+
+      refresh()
+        .then(() => {
+          getDefaultNotificationRefreshService().refresh(
+            queryClient,
+            progressions,
+            responseTimes,
+            LogTrigger.AssignmentsUpdated,
           );
         })
         .then(() => getDefaultLogger().send());

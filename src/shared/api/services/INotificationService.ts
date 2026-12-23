@@ -13,6 +13,7 @@ export const enum LogTrigger {
   ScheduleUpdated = 'ScheduleUpdated',
   AppletRemoved = 'AppletRemoved',
   AppletUpdated = 'AppletUpdated',
+  AssignmentsUpdated = 'AssignmentsUpdated',
   EntitiesSyncedUp = 'EntitiesSyncedUp',
 }
 
