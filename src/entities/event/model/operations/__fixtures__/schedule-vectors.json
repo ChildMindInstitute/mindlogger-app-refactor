@@ -2033,6 +2033,84 @@
       ]
     },
     {
+      "name": "every 2 weeks on Sunday, from a Wednesday",
+      "tags": [
+        "weekly",
+        "interval",
+        "week-start"
+      ],
+      "event": {
+        "availabilityType": "ScheduledAccess",
+        "selectedDate": "2026-12-06",
+        "availability": {
+          "periodicityType": "WEEKLY",
+          "timeFrom": {
+            "hours": 9,
+            "minutes": 0
+          },
+          "timeTo": {
+            "hours": 17,
+            "minutes": 0
+          },
+          "allowAccessBeforeFromTime": false,
+          "oneTimeCompletion": null,
+          "startDate": "2026-12-02",
+          "endDate": null,
+          "weekdays": [
+            7
+          ],
+          "interval": 2,
+          "lengthDays": 0
+        }
+      },
+      "range": {
+        "from": "2026-11-30T00:00",
+        "to": "2027-01-11T00:00"
+      },
+      "occurrences": [
+        [
+          "2026-12-06T09:00",
+          "2026-12-06T17:00"
+        ],
+        [
+          "2026-12-20T09:00",
+          "2026-12-20T17:00"
+        ],
+        [
+          "2027-01-03T09:00",
+          "2027-01-03T17:00"
+        ]
+      ],
+      "windows": [
+        [
+          "2026-12-06T09:00",
+          "2026-12-06T17:00"
+        ],
+        [
+          "2026-12-20T09:00",
+          "2026-12-20T17:00"
+        ],
+        [
+          "2027-01-03T09:00",
+          "2027-01-03T17:00"
+        ]
+      ],
+      "probes": [
+        {
+          "at": "2026-12-06T12:00",
+          "open": true
+        },
+        {
+          "at": "2026-12-13T12:00",
+          "open": false
+        },
+        {
+          "at": "2026-12-20T12:00",
+          "open": true
+        }
+      ]
+    },
+    {
       "name": "legacy equal times never open",
       "tags": [
         "daily",
