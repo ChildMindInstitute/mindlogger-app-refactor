@@ -248,7 +248,7 @@ export function useOnNotificationTap({
             queryClient,
             progressions,
             responseTimes,
-            LogTrigger.ScheduleUpdated,
+            LogTrigger.AppletUpdated,
           );
         })
         .then(() => getDefaultLogger().send());
@@ -276,7 +276,7 @@ export function useOnNotificationTap({
             queryClient,
             progressions,
             responseTimes,
-            LogTrigger.AppletUpdated,
+            LogTrigger.ScheduleUpdated,
           );
         })
         .then(() => getDefaultLogger().send());
@@ -290,7 +290,7 @@ export function useOnNotificationTap({
             queryClient,
             progressions,
             responseTimes,
-            LogTrigger.AppletUpdated,
+            LogTrigger.AssignmentsUpdated,
           );
         })
         .then(() => getDefaultLogger().send());
