@@ -17,6 +17,12 @@ import {
   AvailabilityType,
   PeriodicityType,
 } from '@app/abstract/lib/types/event';
+import {
+  alwaysAvailableOccurrence,
+  buildOccurrence,
+  isMultiDayWindow,
+  toOccurrenceRule,
+} from '@app/entities/event/model/operations/occurrences';
 import { DatesFromTo, HourMinute } from '@app/shared/lib/types/dateTime';
 import {
   getDiff,
@@ -316,6 +322,14 @@ export class NotificationUtility {
       return { from: new Date(eventDay), to: this.getEndOfDay(eventDay) };
     }
 
+    // A window longer than a day is one interval from its open to its close,
+    // so a reminder on any of its days falls inside it.
+    const rule = toOccurrenceRule(event);
+    if (isMultiDayWindow(rule)) {
+      const occurrence = buildOccurrence(rule, startOfDay(eventDay));
+      return { from: occurrence.accessFrom, to: occurrence.close };
+    }
+
     const isSpread = this.isSpreadToNextDay(event);
 
     const isAccessBeforeTimeFrom = event.availability.allowAccessBeforeFromTime;
@@ -374,10 +388,16 @@ export class NotificationUtility {
       notification.inactiveReason = InactiveReason.Outdated;
     }
 
-    if (
-      !!event.availability.startDate &&
-      notification.scheduledAt < event.availability.startDate.valueOf()
-    ) {
+    const { startDate, availabilityType } = event.availability;
+
+    // An always-available event with a start time opens then on its start date,
+    // not at midnight, unless early access is on.
+    const periodStart =
+      availabilityType === AvailabilityType.AlwaysAvailable
+        ? alwaysAvailableOccurrence(toOccurrenceRule(event)).accessFrom
+        : startDate;
+
+    if (startDate && notification.scheduledAt < periodStart!.valueOf()) {
       notification.isActive = false;
       notification.inactiveReason = InactiveReason.OutdatedByStartTime;
     }

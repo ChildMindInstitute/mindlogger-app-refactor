@@ -13,14 +13,16 @@ import {
   EntityProgressionCompleted,
   EntityProgressionInProgress,
 } from '@app/abstract/lib/types/entityProgress';
-import {
-  AvailabilityType,
-  PeriodicityType,
-} from '@app/abstract/lib/types/event';
+import { AvailabilityType } from '@app/abstract/lib/types/event';
 import { ScheduleEvent } from '@app/entities/event/lib/types/event';
+import {
+  listOccurrences,
+  nextOccurrence,
+  Occurrence,
+  toOccurrenceRule,
+} from '@app/entities/event/model/operations/occurrences';
 import { getTimeToComplete } from '@app/entities/event/model/timers';
 import { DatesFromTo, HourMinute } from '@app/shared/lib/types/dateTime';
-import { isSourceLess } from '@app/shared/lib/utils/dateTime';
 
 const ManyYears = 100;
 
@@ -32,42 +34,6 @@ export class GroupUtility {
   constructor(appletId: string, entityProgressions: EntityProgression[]) {
     this.appletId = appletId;
     this.entityProgressions = entityProgressions;
-  }
-
-  private getAllowedTimeInterval(
-    event: ScheduleEvent,
-    scheduledWhen: 'today' | 'yesterday',
-    isAccessBeforeStartTime: boolean = false,
-  ): DatesFromTo {
-    const { hours: hoursFrom, minutes: minutesFrom } =
-      event.availability.timeFrom!;
-    const { hours: hoursTo, minutes: minutesTo } = event.availability.timeTo!;
-
-    if (scheduledWhen === 'today') {
-      const allowedFrom = this.getToday();
-
-      if (!isAccessBeforeStartTime) {
-        allowedFrom.setHours(hoursFrom);
-        allowedFrom.setMinutes(minutesFrom);
-      }
-
-      const allowedTo = this.getEndOfDay();
-
-      return { from: allowedFrom, to: allowedTo };
-    } else {
-      const allowedFrom = this.getYesterday();
-
-      if (!isAccessBeforeStartTime) {
-        allowedFrom.setHours(hoursFrom);
-        allowedFrom.setMinutes(minutesFrom);
-      }
-
-      const allowedTo = this.getToday();
-      allowedTo.setHours(hoursTo);
-      allowedTo.setMinutes(minutesTo);
-
-      return { from: allowedFrom, to: allowedTo };
-    }
   }
 
   public getNow = () => new Date();
@@ -167,37 +133,15 @@ export class GroupUtility {
     }
   }
 
-  public getVoidInterval(
-    event: ScheduleEvent,
-    considerSpread: boolean,
-  ): DatesFromTo {
-    const buildFrom = considerSpread && this.isSpreadToNextDay(event);
-
-    const { timeFrom, timeTo } = event.availability;
-
-    let from = this.getToday();
-
-    if (buildFrom) {
-      from = this.getToday();
-      from.setHours(timeTo!.hours);
-      from.setMinutes(timeTo!.minutes);
-    }
-
-    const to = this.getToday();
-    to.setHours(timeFrom!.hours);
-    to.setMinutes(timeFrom!.minutes);
-
-    return { from, to };
-  }
-
+  /**
+   * Whether the event's occurrences close on a later day than they open. True
+   * for an overnight window and for any window with lengthDays >= 1.
+   */
   public static isSpreadToNextDay(event: ScheduleEvent): boolean {
     return (
       event.availability.availabilityType ===
         AvailabilityType.ScheduledAccess &&
-      isSourceLess({
-        timeSource: event.availability.timeTo!,
-        timeTarget: event.availability.timeFrom!,
-      })
+      (toOccurrenceRule(event).lengthDays ?? 0) >= 1
     );
   }
 
@@ -205,73 +149,63 @@ export class GroupUtility {
     return GroupUtility.isSpreadToNextDay(event);
   }
 
-  public isInsideValidDatesInterval(event: ScheduleEvent) {
-    const { startDate, endDate } = event.availability;
-
-    const now = this.getNow();
-
-    return this.isInInterval(
-      {
-        from: startDate ?? undefined,
-        to: endDate ? this.getEndOfDay(endDate) : undefined,
-      },
-      now,
-      'both',
-    );
+  private occurrencesLiveAt(event: ScheduleEvent, at: Date): Occurrence[] {
+    return listOccurrences(
+      toOccurrenceRule(event),
+      at,
+      new Date(at.getTime() + 1),
+    ).filter(x => x.accessFrom <= at && at < x.close);
   }
 
-  public isEventCompletedInAllowedTimeInterval(
+  /** Occurrences a respondent could use right now, oldest first. */
+  public getLiveOccurrences(event: ScheduleEvent): Occurrence[] {
+    return this.occurrencesLiveAt(event, this.getNow());
+  }
+
+  /**
+   * Whether the latest completion counts against this occurrence. A completion
+   * counts against every occurrence that was live when it was made, so one
+   * completion inside an overlap closes all the overlapping occurrences.
+   */
+  public isCompletedInOccurrence(
     event: ScheduleEvent,
-    scheduledWhen: 'today' | 'yesterday',
-    isAccessBeforeStartTime: boolean,
+    occurrence: Occurrence,
     targetSubjectId: string | null,
   ): boolean {
-    const { from: allowedFrom, to: allowedTo } = this.getAllowedTimeInterval(
-      event,
-      scheduledWhen,
-      isAccessBeforeStartTime,
-    );
-
     const completedAt = this.getEventCompletedAt(event, targetSubjectId);
-    if (!completedAt) {
-      return false;
-    }
-
-    if (scheduledWhen === 'today') {
-      return allowedFrom <= completedAt && completedAt <= allowedTo;
-    } else {
-      return allowedFrom <= completedAt && completedAt < allowedTo;
-    }
+    return (
+      !!completedAt &&
+      occurrence.accessFrom <= completedAt &&
+      completedAt < occurrence.close
+    );
   }
 
-  public isScheduledYesterday(event: ScheduleEvent): boolean {
-    if (
-      event.availability.availabilityType === AvailabilityType.AlwaysAvailable
-    ) {
-      return true;
-    }
+  /** Whether the latest completion was made inside some occurrence. */
+  public isCompletedInsideAnOccurrence(
+    event: ScheduleEvent,
+    targetSubjectId: string | null,
+  ): boolean {
+    const completedAt = this.getEventCompletedAt(event, targetSubjectId);
+    return (
+      !!completedAt && this.occurrencesLiveAt(event, completedAt).length > 0
+    );
+  }
 
-    const periodicity = event.availability.periodicityType;
+  /** The oldest live occurrence the latest completion does not count against. */
+  public getAvailableOccurrence(
+    event: ScheduleEvent,
+    targetSubjectId: string | null,
+  ): Occurrence | null {
+    return (
+      this.getLiveOccurrences(event).find(
+        x => !this.isCompletedInOccurrence(event, x, targetSubjectId),
+      ) ?? null
+    );
+  }
 
-    if (periodicity === PeriodicityType.Daily) {
-      return true;
-    }
-
-    if (periodicity === PeriodicityType.Weekdays) {
-      const currentDay = this.getNow().getDay();
-
-      return currentDay >= 2 && currentDay <= 6;
-    }
-
-    if (
-      periodicity === PeriodicityType.Once ||
-      periodicity === PeriodicityType.Weekly ||
-      periodicity === PeriodicityType.Monthly
-    ) {
-      return this.isYesterday(event.scheduledAt);
-    }
-
-    return false;
+  /** The first occurrence that opens after now. */
+  public getNextOccurrence(event: ScheduleEvent): Occurrence | null {
+    return nextOccurrence(toOccurrenceRule(event), this.getNow());
   }
 
   public isEventCompletedToday(
@@ -281,26 +215,6 @@ export class GroupUtility {
     const date = this.getEventCompletedAt(event, targetSubjectId);
 
     return !!date && this.isToday(date);
-  }
-
-  public isInAllowedTimeInterval(
-    event: ScheduleEvent,
-    scheduledWhen: 'today' | 'yesterday',
-    isAccessBeforeStartTime: boolean = false,
-  ): boolean {
-    const { from: allowedFrom, to: allowedTo } = this.getAllowedTimeInterval(
-      event,
-      scheduledWhen,
-      isAccessBeforeStartTime,
-    );
-
-    const now = this.getNow();
-
-    if (scheduledWhen === 'today') {
-      return allowedFrom <= now && now <= allowedTo;
-    } else {
-      return allowedFrom <= now && now < allowedTo;
-    }
   }
 
   public getEventTimeToComplete(

@@ -11,6 +11,11 @@ export type EventAvailability = {
   timeTo: HourMinute | null;
   startDate: Date | null;
   endDate: Date | null;
+  allowAccessBeforeFromTime?: boolean;
+  /** ISO weekdays; undefined when the backend did not send the field. */
+  weekdays?: number[] | null;
+  interval?: number | null;
+  lengthDays?: number | null;
 };
 
 export type ScheduleEvent = {

@@ -5,6 +5,10 @@ import { EntityProgression } from '@app/abstract/lib/types/entityProgress';
 import { reduxStore } from '@app/app/ui/AppProvider/ReduxProvider';
 import { selectAppletsEntityProgressions } from '@app/entities/applet/model/selectors';
 import { mapEventFromDto } from '@app/entities/event/model/mappers';
+import {
+  nextOccurrence,
+  toOccurrenceRule,
+} from '@app/entities/event/model/operations/occurrences';
 import { getDefaultScheduledDateCalculator } from '@app/entities/event/model/operations/scheduledDateCalculatorInstance';
 import { selectUserId } from '@app/entities/identity/model/selectors';
 import {
@@ -228,11 +232,14 @@ const checkEntityAvailabilityInternal = ({
   }
 
   if (isScheduled) {
-    const from = getNow();
-    const { timeFrom } = event.availability;
+    const next = nextOccurrence(toOccurrenceRule(event), getNow());
+    const from = next ? next.open : getNow();
 
-    from.setHours(timeFrom!.hours);
-    from.setMinutes(timeFrom!.minutes);
+    if (!next) {
+      const { timeFrom } = event.availability;
+      from.setHours(timeFrom!.hours);
+      from.setMinutes(timeFrom!.minutes);
+    }
 
     logger.log('[checkEntityAvailability] Check done: false (scheduled today)');
 
