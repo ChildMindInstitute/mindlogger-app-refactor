@@ -6,6 +6,7 @@ import {
   PeriodicityType,
 } from '@app/abstract/lib/types/event';
 import {
+  isMultiDayWindow,
   OccurrenceRule,
   opensOn,
   toOccurrenceRule,
@@ -112,9 +113,8 @@ export class NotificationDaysExtractor {
 
     // A window longer than a day that opened before the schedule start is
     // still open: reach back far enough to pick up its open day.
-    const lengthDays = occurrenceRule.lengthDays ?? 0;
-    if (lengthDays > 1) {
-      start = subDays(start, lengthDays);
+    if (isMultiDayWindow(occurrenceRule)) {
+      start = subDays(start, occurrenceRule.lengthDays ?? 0);
     }
 
     let eventDays: Date[] = [];

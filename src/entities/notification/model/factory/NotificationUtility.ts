@@ -19,6 +19,7 @@ import {
 } from '@app/abstract/lib/types/event';
 import {
   buildOccurrence,
+  isMultiDayWindow,
   toOccurrenceRule,
 } from '@app/entities/event/model/operations/occurrences';
 import { DatesFromTo, HourMinute } from '@app/shared/lib/types/dateTime';
@@ -323,7 +324,7 @@ export class NotificationUtility {
     // A window longer than a day is one interval from its open to its close,
     // so a reminder on any of its days falls inside it.
     const rule = toOccurrenceRule(event);
-    if ((rule.lengthDays ?? 0) > 1) {
+    if (isMultiDayWindow(rule)) {
       const occurrence = buildOccurrence(rule, startOfDay(eventDay));
       return { from: occurrence.accessFrom, to: occurrence.close };
     }

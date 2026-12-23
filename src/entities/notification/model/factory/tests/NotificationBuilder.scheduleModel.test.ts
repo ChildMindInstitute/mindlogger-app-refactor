@@ -239,4 +239,111 @@ describe('NotificationBuilder: schedule model (lengthDays, interval, weekdays)',
       reminders.map(x => [new Date(x.scheduledAt).toString(), x.isActive]),
     ).toEqual([[at(addDays(today, 1), 10).toString(), true]]);
   });
+
+  it('keeps a notification before timeFrom on the open day when early access is on', () => {
+    const event = getEmptyEvent();
+    event.availability.availabilityType = AvailabilityType.ScheduledAccess;
+    event.availability.periodicityType = PeriodicityType.Once;
+    event.availability.timeFrom = { hours: 9, minutes: 0 };
+    event.availability.timeTo = { hours: 17, minutes: 0 };
+    event.availability.allowAccessBeforeFromTime = true;
+    event.availability.lengthDays = 2;
+    event.selectedDate = today;
+    event.notificationSettings.notifications = [fixedAt(8)];
+
+    const result = build(event, at(today, 7));
+
+    expect(triggers(result)).toEqual(
+      [0, 1, 2].map(n => at(addDays(today, n), 8).toString()),
+    );
+  });
+
+  it('notifies and reminds on day 2 of a window from 09:00 to 17:00 the next day', () => {
+    const event = getEmptyEvent();
+    event.availability.availabilityType = AvailabilityType.ScheduledAccess;
+    event.availability.periodicityType = PeriodicityType.Once;
+    event.availability.timeFrom = { hours: 9, minutes: 0 };
+    event.availability.timeTo = { hours: 17, minutes: 0 };
+    event.availability.lengthDays = 1; // Dec 1 09:00 to Dec 2 17:00
+    event.selectedDate = today;
+    event.notificationSettings.notifications = [fixedAt(12)];
+    event.notificationSettings.reminder = {
+      activityIncomplete: 1,
+      reminderTime: { hours: 10, minutes: 0 },
+    };
+
+    const result = build(event, now);
+
+    expect(
+      result.notifications.map(x => [
+        x.type,
+        new Date(x.scheduledAt).toString(),
+        x.isActive,
+      ]),
+    ).toEqual([
+      [NotificationType.Regular, at(today, 12).toString(), true],
+      [NotificationType.Regular, at(addDays(today, 1), 12).toString(), true],
+      [NotificationType.Reminder, at(addDays(today, 1), 10).toString(), true],
+    ]);
+  });
+
+  it('keeps an overnight window a one-day window', () => {
+    const event = getEmptyEvent();
+    event.availability.availabilityType = AvailabilityType.ScheduledAccess;
+    event.availability.periodicityType = PeriodicityType.Once;
+    event.availability.timeFrom = { hours: 22, minutes: 0 };
+    event.availability.timeTo = { hours: 6, minutes: 0 };
+    event.availability.lengthDays = 1; // what the backend stores for it
+    event.selectedDate = today;
+    event.notificationSettings.notifications = [fixedAt(23), fixedAt(5)];
+
+    const result = build(event, now);
+
+    expect(triggers(result)).toEqual(
+      [at(today, 23), at(addDays(today, 1), 5)].map(x => x.toString()),
+    );
+    expect(result.notifications.every(x => x.isSpreadInEventSet)).toBe(true);
+  });
+
+  it.each([1, 2])(
+    'notifies once a day when daily windows with lengthDays %i overlap',
+    lengthDays => {
+      const event = getEmptyEvent();
+      event.availability.availabilityType = AvailabilityType.ScheduledAccess;
+      event.availability.periodicityType = PeriodicityType.Daily;
+      event.availability.timeFrom = { hours: 9, minutes: 0 };
+      event.availability.timeTo = { hours: 17, minutes: 0 };
+      event.availability.lengthDays = lengthDays;
+      event.notificationSettings.notifications = [fixedAt(12)];
+
+      const active = build(event, now)
+        .notifications.filter(x => x.isActive)
+        .map(x => x.scheduledAt);
+
+      expect(new Set(active).size).toBe(active.length);
+      expect(active.slice(0, 3)).toEqual(
+        [0, 1, 2].map(n => at(addDays(today, n), 12).valueOf()),
+      );
+    },
+  );
+
+  it('keeps the notification for a window opened after the completion', () => {
+    // Completed Dec 1 at 10:00, inside the windows of Nov 29, Nov 30 and
+    // Dec 1. The one opening Dec 2 is not completed, so Dec 2 still notifies.
+    const event = getEmptyEvent();
+    event.availability.availabilityType = AvailabilityType.ScheduledAccess;
+    event.availability.periodicityType = PeriodicityType.Daily;
+    event.availability.timeFrom = { hours: 9, minutes: 0 };
+    event.availability.timeTo = { hours: 17, minutes: 0 };
+    event.availability.lengthDays = 2;
+    event.notificationSettings.notifications = [fixedAt(12)];
+
+    const result = build(event, at(today, 11), at(today, 10));
+
+    const active = result.notifications
+      .filter(x => x.isActive)
+      .map(x => new Date(x.scheduledAt).toString());
+    expect(active[0]).toBe(at(addDays(today, 1), 12).toString());
+    expect(active).not.toContain(at(today, 12).toString());
+  });
 });

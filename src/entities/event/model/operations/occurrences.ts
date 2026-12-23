@@ -228,6 +228,21 @@ function alwaysAvailableOccurrence(rule: OccurrenceRule): Occurrence {
 }
 
 /**
+ * Whether a window spans more than the old model could: past its open day, and
+ * not just overnight. 22:00 to 06:00 with lengthDays 1 is the old overnight
+ * window; 09:00 to 17:00 with lengthDays 1 runs into a second full day.
+ */
+export function isMultiDayWindow(rule: OccurrenceRule): boolean {
+  const lengthDays = rule.lengthDays ?? 0;
+  const { timeFrom, timeTo } = rule;
+
+  if (lengthDays !== 1) {
+    return lengthDays > 1;
+  }
+  return !!timeFrom && !!timeTo && toMinutes(timeTo) >= toMinutes(timeFrom);
+}
+
+/**
  * Every occurrence that overlaps [from, to), unmerged, in open order, each
  * listed whole. An occurrence that never opens (close <= open, a legacy
  * start == end row) is not listed: it has no window and nothing to complete.
