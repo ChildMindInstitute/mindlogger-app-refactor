@@ -145,32 +145,6 @@ export class NotificationDaysExtractor {
 
     const dayTo = this.getDayTo(lastScheduleDay, eventDayTo);
 
-    let reminderStartDay: Date = scheduledDay;
-
-    if (scheduledDay < subMonths(this.utility.currentDay, 2)) {
-      this.logger.warn(
-        '[NotificationDaysExtractor.extractForReminders]: scheduledDay is far in the past: ' +
-          scheduledDay.toString(),
-      );
-      return eventDays;
-    }
-
-    switch (periodicity) {
-      case PeriodicityType.Always:
-      case PeriodicityType.Daily:
-      case PeriodicityType.Weekdays: {
-        reminderStartDay = subDays(scheduledDay, 7);
-        break;
-      }
-      case PeriodicityType.Weekly: {
-        reminderStartDay = subWeeks(scheduledDay, 4);
-        break;
-      }
-      case PeriodicityType.Monthly: {
-        reminderStartDay = subMonths(scheduledDay, 2);
-      }
-    }
-
     const occurrenceRule: OccurrenceRule =
       rule ??
       toOccurrenceRule({
@@ -184,6 +158,39 @@ export class NotificationDaysExtractor {
         },
         selectedDate: scheduledDay,
       });
+
+    let lastDay = scheduledDay;
+
+    if (scheduledDay < subMonths(this.utility.currentDay, 2)) {
+      if (occurrenceRule.interval === 1) {
+        this.logger.warn(
+          '[NotificationDaysExtractor.extractForReminders]: scheduledDay is far in the past: ' +
+            scheduledDay.toString(),
+        );
+        return eventDays;
+      }
+      // A long interval leaves the last open day months back while the next
+      // one is ahead: count back from today to reach it.
+      lastDay = this.utility.currentDay;
+    }
+
+    let reminderStartDay: Date = lastDay;
+
+    switch (periodicity) {
+      case PeriodicityType.Always:
+      case PeriodicityType.Daily:
+      case PeriodicityType.Weekdays: {
+        reminderStartDay = subDays(lastDay, 7);
+        break;
+      }
+      case PeriodicityType.Weekly: {
+        reminderStartDay = subWeeks(lastDay, 4);
+        break;
+      }
+      case PeriodicityType.Monthly: {
+        reminderStartDay = subMonths(lastDay, 2);
+      }
+    }
 
     for (let day = reminderStartDay; day <= dayTo; day = addDays(day, 1)) {
       const opens =

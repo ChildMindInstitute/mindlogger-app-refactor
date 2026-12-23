@@ -346,4 +346,32 @@ describe('NotificationBuilder: schedule model (lengthDays, interval, weekdays)',
     expect(active[0]).toBe(at(addDays(today, 1), 12).toString());
     expect(active).not.toContain(at(today, 12).toString());
   });
+
+  it('reminds for the next window of a rule that last opened 80 days ago', () => {
+    // Every 90 days from Sep 12: the next open is Dec 11, inside the two
+    // weeks that are scheduled ahead.
+    const event = getEmptyEvent();
+    event.availability.availabilityType = AvailabilityType.ScheduledAccess;
+    event.availability.periodicityType = PeriodicityType.Daily;
+    event.availability.timeFrom = { hours: 9, minutes: 0 };
+    event.availability.timeTo = { hours: 17, minutes: 0 };
+    event.availability.interval = 90;
+    event.availability.startDate = addDays(today, -80);
+    event.notificationSettings.reminder = {
+      activityIncomplete: 0,
+      reminderTime: { hours: 10, minutes: 0 },
+    };
+
+    const result = build(event, now);
+
+    expect(
+      result.notifications.map(x => [
+        x.type,
+        new Date(x.scheduledAt).toString(),
+        x.isActive,
+      ]),
+    ).toEqual([
+      [NotificationType.Reminder, at(addDays(today, 10), 10).toString(), true],
+    ]);
+  });
 });
