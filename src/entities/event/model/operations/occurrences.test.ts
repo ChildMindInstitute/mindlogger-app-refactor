@@ -345,6 +345,20 @@ describe('currentOccurrence, nextOccurrence, previousOccurrence', () => {
   });
 });
 
+describe('a once event far in the future', () => {
+  it('finds the next open of a once event more than 400 days away', () => {
+    const r = rule({
+      periodicityType: PeriodicityType.Once,
+      selectedDate: d(2028, 4, 14),
+    });
+    expect(nextOccurrence(r, d(2026, 12, 1, 8))?.open).toEqual(
+      d(2028, 4, 14, 9),
+    );
+    expect(nextOccurrence(r, d(2028, 4, 14, 9))).toBeNull();
+    expect(nextOccurrence(r, d(2028, 4, 20))).toBeNull();
+  });
+});
+
 describe('daylight saving (wall-clock instants; run with TZ=America/New_York)', () => {
   it('keeps wall-clock open and close across spring-forward and fall-back', () => {
     const spring = rule({

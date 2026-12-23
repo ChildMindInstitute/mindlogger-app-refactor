@@ -319,6 +319,14 @@ export function currentOccurrence(
   return live[0] ?? null;
 }
 
+/** A once event has one day to look at, however far from now it is. */
+function onceOccurrence(rule: OccurrenceRule): Occurrence | null {
+  const { selectedDate } = rule;
+  return selectedDate && opensOn(rule, selectedDate)
+    ? buildOccurrence(rule, startOfDay(selectedDate))
+    : null;
+}
+
 /** The first occurrence that opens strictly after now, within the search horizon. */
 export function nextOccurrence(
   rule: OccurrenceRule,
@@ -327,6 +335,11 @@ export function nextOccurrence(
   if (rule.availabilityType === AvailabilityType.AlwaysAvailable) {
     const occurrence = alwaysAvailableOccurrence(rule);
     return occurrence.open > now ? occurrence : null;
+  }
+
+  if (rule.periodicityType === PeriodicityType.Once) {
+    const occurrence = onceOccurrence(rule);
+    return occurrence && occurrence.open > now ? occurrence : null;
   }
 
   for (let i = 0; i <= SEARCH_HORIZON_DAYS; i++) {
@@ -353,6 +366,11 @@ export function previousOccurrence(
   if (rule.availabilityType === AvailabilityType.AlwaysAvailable) {
     const occurrence = alwaysAvailableOccurrence(rule);
     return occurrence.open <= now ? occurrence : null;
+  }
+
+  if (rule.periodicityType === PeriodicityType.Once) {
+    const occurrence = onceOccurrence(rule);
+    return occurrence && occurrence.open <= now ? occurrence : null;
   }
 
   for (let i = 0; i <= SEARCH_HORIZON_DAYS; i++) {
