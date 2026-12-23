@@ -37,6 +37,12 @@ jest.mock('../../unity/lib/hook/useUnityLifecycle', () => ({
   }),
 }));
 
+// Skip the MERIT offline file check so Unity renders straight away, the way
+// it did before offline support.
+jest.mock('../../unity/lib/hook/useMeritOfflinePreparation', () => ({
+  useMeritOfflinePreparation: () => ({ status: 'skipped' }),
+}));
+
 // Mock timer
 jest.useFakeTimers();
 

@@ -1,6 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { AxiosResponse } from 'axios';
 
+import { removeMissingMeritApplets } from '@app/entities/unity/lib/offline/cleanupMeritOffline';
+import { getDefaultMeritOfflineRecord } from '@app/entities/unity/lib/offline/meritOfflineRecordInstance';
 import {
   AppletsResponse,
   AppletDto,
@@ -206,6 +208,16 @@ export class RefreshService implements IRefreshService {
 
     this.invalidateCompletedEntities().catch(
       this.logger.error.bind(this.logger),
+    );
+
+    // Delete MERIT offline files for applets no longer in the user's list.
+    removeMissingMeritApplets(
+      appletDtos.map(appletDto => appletDto.id),
+      getDefaultMeritOfflineRecord(),
+    ).catch(error =>
+      this.logger.warn(
+        `[RefreshService.refreshInternal]: Failed to remove MERIT files for removed applets:\n\n${error}`,
+      ),
     );
 
     this.logger.info('[RefreshService.refreshInternal] Refresh is done');
