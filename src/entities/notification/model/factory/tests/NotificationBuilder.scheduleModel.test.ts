@@ -197,6 +197,26 @@ describe('NotificationBuilder: schedule model (lengthDays, interval, weekdays)',
     expect(days).toContain(4);
   });
 
+  it('notifies on the weekdays of a WEEKLY event, not on the weekday of selectedDate', () => {
+    const event = getEmptyEvent();
+    event.availability.availabilityType = AvailabilityType.ScheduledAccess;
+    event.availability.periodicityType = PeriodicityType.Weekly;
+    event.availability.timeFrom = { hours: 9, minutes: 0 };
+    event.availability.timeTo = { hours: 17, minutes: 0 };
+    event.availability.weekdays = [1];
+    event.availability.startDate = addDays(today, -1); // Mon 2026-11-30
+    event.selectedDate = addDays(today, 2); // Thu 2026-12-03
+    event.notificationSettings.notifications = [fixedAt(12)];
+
+    const result = build(event, now);
+
+    const active = result.notifications.filter(x => x.isActive);
+    expect(active.map(x => new Date(x.scheduledAt).toString())).toEqual([
+      at(addDays(today, 6), 12).toString(), // Mon 2026-12-07
+      at(addDays(today, 13), 12).toString(), // Mon 2026-12-14
+    ]);
+  });
+
   it('fires an incomplete-activity reminder on day 2 of a 5-day window', () => {
     const event = getEmptyEvent();
     event.availability.availabilityType = AvailabilityType.ScheduledAccess;

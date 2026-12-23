@@ -9,6 +9,7 @@ import {
   mergeWindows,
   toOccurrenceRule,
 } from './occurrences';
+import { ScheduledDateCalculator } from './ScheduledDateCalculator';
 import { mapEventFromDto } from '../mappers';
 
 /**
@@ -169,6 +170,37 @@ describe('mapEventFromDto and the new schedule fields', () => {
     expect(event.availability.weekdays).toEqual([1, 7]);
     expect(event.availability.interval).toBe(2);
     expect(event.availability.lengthDays).toBe(3);
+  });
+
+  it('opens a WEEKLY event on its weekdays, not on the weekday of selectedDate', () => {
+    const event = mapEventFromDto({
+      ...base,
+      availability: {
+        ...base.availability,
+        startDate: '2026-11-30', // Monday
+        weekdays: [1],
+      },
+      selectedDate: '2026-12-03', // Thursday
+    });
+
+    const opens = listOccurrences(
+      toOccurrenceRule(event),
+      new Date(2026, 10, 30),
+      new Date(2026, 11, 21),
+    ).map(x => formatLocal(x.open));
+    expect(opens).toEqual([
+      '2026-11-30T09:00',
+      '2026-12-07T09:00',
+      '2026-12-14T09:00',
+    ]);
+
+    const thursdayNoon = new Date(2026, 11, 3, 12);
+    const calculator = new ScheduledDateCalculator();
+    //@ts-ignore
+    calculator.getNow = () => thursdayNoon;
+    expect(calculator.calculate(event, false)).toEqual(
+      new Date(2026, 10, 30, 9),
+    );
   });
 
   it('leaves them undefined on an older backend, and the rule derives them', () => {
