@@ -2111,6 +2111,61 @@
       ]
     },
     {
+      "name": "always available-from with access before start",
+      "tags": [
+        "always",
+        "access-before"
+      ],
+      "event": {
+        "availabilityType": "AlwaysAvailable",
+        "selectedDate": null,
+        "availability": {
+          "periodicityType": "ALWAYS",
+          "timeFrom": {
+            "hours": 9,
+            "minutes": 0
+          },
+          "timeTo": null,
+          "allowAccessBeforeFromTime": true,
+          "oneTimeCompletion": false,
+          "startDate": "2026-12-01",
+          "endDate": null,
+          "weekdays": null,
+          "interval": 1,
+          "lengthDays": null
+        }
+      },
+      "range": {
+        "from": "2026-11-15T00:00",
+        "to": "2026-12-15T00:00"
+      },
+      "occurrences": [],
+      "windows": [
+        [
+          "2026-12-01T00:00",
+          null
+        ]
+      ],
+      "probes": [
+        {
+          "at": "2026-11-30T23:59",
+          "open": false
+        },
+        {
+          "at": "2026-12-01T00:00",
+          "open": true
+        },
+        {
+          "at": "2026-12-01T08:00",
+          "open": true
+        },
+        {
+          "at": "2026-12-01T09:00",
+          "open": true
+        }
+      ]
+    },
+    {
       "name": "legacy equal times never open",
       "tags": [
         "daily",
