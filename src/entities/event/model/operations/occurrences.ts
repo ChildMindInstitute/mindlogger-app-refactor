@@ -224,7 +224,12 @@ function alwaysAvailableOccurrence(rule: OccurrenceRule): Occurrence {
     ? addDays(startOfDay(rule.endDate), 1)
     : new Date(8.64e15);
 
-  return { open, close, accessFrom: open };
+  const accessFrom =
+    rule.startDate && rule.allowAccessBeforeFromTime
+      ? startOfDay(rule.startDate)
+      : open;
+
+  return { open, close, accessFrom };
 }
 
 /**
@@ -254,7 +259,9 @@ export function listOccurrences(
 ): Occurrence[] {
   if (rule.availabilityType === AvailabilityType.AlwaysAvailable) {
     const occurrence = alwaysAvailableOccurrence(rule);
-    return occurrence.open < to && occurrence.close > from ? [occurrence] : [];
+    return occurrence.accessFrom < to && occurrence.close > from
+      ? [occurrence]
+      : [];
   }
 
   if (rule.availabilityType !== AvailabilityType.ScheduledAccess) {

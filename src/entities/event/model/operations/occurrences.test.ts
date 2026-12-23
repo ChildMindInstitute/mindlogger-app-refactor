@@ -309,6 +309,22 @@ describe('AlwaysAvailable', () => {
     expect(isOpenAt(r, d(2026, 12, 13))).toBe(false);
   });
 
+  it('with early access opens at the start of startDate, before timeFrom', () => {
+    const r = rule({
+      availabilityType: AvailabilityType.AlwaysAvailable,
+      periodicityType: PeriodicityType.Always,
+      startDate: d(2026, 12, 1),
+      lengthDays: null,
+    });
+    const early = { ...r, allowAccessBeforeFromTime: true };
+
+    expect(isOpenAt(early, d(2026, 11, 30, 23, 59))).toBe(false);
+    expect(isOpenAt(early, d(2026, 12, 1))).toBe(true);
+    expect(isOpenAt(early, d(2026, 12, 1, 8))).toBe(true);
+    expect(isOpenAt(r, d(2026, 12, 1, 8))).toBe(false);
+    expect(isOpenAt(r, d(2026, 12, 1, 9))).toBe(true);
+  });
+
   it('with no dates is always open', () => {
     const r = rule({
       availabilityType: AvailabilityType.AlwaysAvailable,
