@@ -216,7 +216,8 @@ export function buildOccurrence(rule: OccurrenceRule, day: Date): Occurrence {
   return { open, close, accessFrom };
 }
 
-function alwaysAvailableOccurrence(rule: OccurrenceRule): Occurrence {
+/** The one window of an AlwaysAvailable rule, unbounded where it has no dates. */
+export function alwaysAvailableOccurrence(rule: OccurrenceRule): Occurrence {
   const open = rule.startDate
     ? atTime(rule.startDate, rule.timeFrom)
     : new Date(-8.64e15);

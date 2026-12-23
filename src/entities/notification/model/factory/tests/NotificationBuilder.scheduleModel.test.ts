@@ -374,4 +374,30 @@ describe('NotificationBuilder: schedule model (lengthDays, interval, weekdays)',
       [NotificationType.Reminder, at(addDays(today, 10), 10).toString(), true],
     ]);
   });
+
+  it.each([
+    [false, [18, 24 + 8, 24 + 18]], // opens at 09:00, so 08:00 waits a day
+    [true, [8, 18, 24 + 8]], // opens at 00:00
+  ])(
+    'waits for an always-available event to open on its start date (early access %s)',
+    (early, expectedHours) => {
+      const startDate = addDays(today, 1); // Wed 2026-12-02
+      const event = getEmptyEvent();
+      event.availability.availabilityType = AvailabilityType.AlwaysAvailable;
+      event.availability.periodicityType = PeriodicityType.Always;
+      event.availability.timeFrom = { hours: 9, minutes: 0 };
+      event.availability.timeTo = null;
+      event.availability.startDate = startDate;
+      event.availability.allowAccessBeforeFromTime = early;
+      event.notificationSettings.notifications = [fixedAt(8), fixedAt(18)];
+
+      const active = build(event, now)
+        .notifications.filter(x => x.isActive)
+        .map(x => x.scheduledAt);
+
+      expect(active.slice(0, 3)).toEqual(
+        expectedHours.map(hours => at(startDate, hours).valueOf()),
+      );
+    },
+  );
 });

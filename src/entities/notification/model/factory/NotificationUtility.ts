@@ -18,6 +18,7 @@ import {
   PeriodicityType,
 } from '@app/abstract/lib/types/event';
 import {
+  alwaysAvailableOccurrence,
   buildOccurrence,
   isMultiDayWindow,
   toOccurrenceRule,
@@ -387,10 +388,16 @@ export class NotificationUtility {
       notification.inactiveReason = InactiveReason.Outdated;
     }
 
-    if (
-      !!event.availability.startDate &&
-      notification.scheduledAt < event.availability.startDate.valueOf()
-    ) {
+    const { startDate, availabilityType } = event.availability;
+
+    // An always-available event with a start time opens then on its start date,
+    // not at midnight, unless early access is on.
+    const periodStart =
+      availabilityType === AvailabilityType.AlwaysAvailable
+        ? alwaysAvailableOccurrence(toOccurrenceRule(event)).accessFrom
+        : startDate;
+
+    if (startDate && notification.scheduledAt < periodStart!.valueOf()) {
       notification.isActive = false;
       notification.inactiveReason = InactiveReason.OutdatedByStartTime;
     }
