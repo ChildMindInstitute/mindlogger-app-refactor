@@ -1970,6 +1970,69 @@
       ]
     },
     {
+      "name": "once multi-day, read on day 3",
+      "tags": [
+        "once",
+        "multi-day"
+      ],
+      "event": {
+        "availabilityType": "ScheduledAccess",
+        "selectedDate": "2026-12-01",
+        "availability": {
+          "periodicityType": "ONCE",
+          "timeFrom": {
+            "hours": 9,
+            "minutes": 0
+          },
+          "timeTo": {
+            "hours": 17,
+            "minutes": 0
+          },
+          "allowAccessBeforeFromTime": false,
+          "oneTimeCompletion": null,
+          "startDate": null,
+          "endDate": null,
+          "weekdays": null,
+          "interval": 1,
+          "lengthDays": 4
+        }
+      },
+      "range": {
+        "from": "2026-12-03T00:00",
+        "to": "2026-12-18T00:00"
+      },
+      "occurrences": [
+        [
+          "2026-12-01T09:00",
+          "2026-12-05T17:00"
+        ]
+      ],
+      "windows": [
+        [
+          "2026-12-01T09:00",
+          "2026-12-05T17:00"
+        ]
+      ],
+      "probes": [
+        {
+          "at": "2026-12-03T00:00",
+          "open": true
+        },
+        {
+          "at": "2026-12-03T12:00",
+          "open": true
+        },
+        {
+          "at": "2026-12-05T16:59",
+          "open": true
+        },
+        {
+          "at": "2026-12-05T17:00",
+          "open": false
+        }
+      ]
+    },
+    {
       "name": "legacy equal times never open",
       "tags": [
         "daily",
