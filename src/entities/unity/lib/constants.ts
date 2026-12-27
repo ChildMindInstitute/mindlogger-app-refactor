@@ -15,6 +15,11 @@ export const STARTUP_TIMEOUT_MS = 30000;
 // Maximum time to wait for LoadConfigFile to complete after UnityStarted (ms).
 export const CONFIG_LOAD_TIMEOUT_MS = 30000;
 
+// Longest to hold the activity's submit after time is up while MERIT ends its
+// task and sends back its results (ms). Matches how long the heartbeat takes
+// to give up on Unity.
+export const END_MERIT_TIMEOUT_MS = 30000;
+
 // Delay after remounting the Unity view before sending `Reset` to the
 // already-running engine (ms). Covers the native reattach and resume.
 export const REMOUNT_RESET_DELAY_MS = 300;

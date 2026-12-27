@@ -29,6 +29,7 @@ import { useUnityFailureHandler } from './useUnityFailureHandler';
 import { useUnityHeartbeat } from './useUnityHeartbeat';
 import {
   CONFIG_LOAD_TIMEOUT_MS,
+  END_MERIT_TIMEOUT_MS,
   LOAD_CONFIG_RETRY_INTERVAL_MS,
   REMOUNT_HANDSHAKE_DELAY_MS,
   REMOUNT_RESET_DELAY_MS,
@@ -385,6 +386,16 @@ export const useUnityLifecycle = (options: UseUnityLifecycleOptions) => {
     };
   }, [logger, unityViewKey]);
 
+  // Lets the submit go ahead if MERIT never sends back its results after time
+  // is up.
+  const endMeritTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearEndMeritTimer = useCallback(() => {
+    if (endMeritTimerRef.current) {
+      clearTimeout(endMeritTimerRef.current);
+      endMeritTimerRef.current = null;
+    }
+  }, []);
+
   // Tell MERIT to end its task when the activity's time is up, from either the
   // schedule window or the activity's own time limit (M2-10888).
   useEffect(() => {
@@ -393,21 +404,44 @@ export const useUnityLifecycle = (options: UseUnityLifecycleOptions) => {
         return;
       }
       logger.log('[UnityView] Time is up, sending Notification_EndMerit');
-      // Hold the activity's submit until MERIT has sent back its results.
+
+      // On Android, Unity pauses whenever its view loses focus and only
+      // resumes when it gets focus back. The "Time's up" popup holds the
+      // focus, so tell Unity it has focus and resume it, or it never ends
+      // the task (M2-11369).
+      if (Platform.OS === 'android') {
+        logger.log('[UnityView] Waking Unity under the "Time\'s up" popup');
+        rnUnityViewRef.current?.windowFocusChanged(true);
+        rnUnityViewRef.current?.resumeUnity();
+      }
+
+      // Hold the activity's submit until MERIT has sent back its results, but
+      // not forever.
       setWaiting(true);
+      clearEndMeritTimer();
+      endMeritTimerRef.current = setTimeout(() => {
+        endMeritTimerRef.current = null;
+        logger.warn(
+          `[UnityView] MERIT did not end within ${END_MERIT_TIMEOUT_MS}ms, submitting without its results`,
+        );
+        setWaiting(false);
+      }, END_MERIT_TIMEOUT_MS);
+
       sendMessageToUnityRef
         .current({ m_sId: uuidv4(), m_sKey: 'Notification_EndMerit' })
         .catch((err: unknown) => {
           logger.error(`[UnityView] Notification_EndMerit failed: ${err}`);
+          clearEndMeritTimer();
           setWaiting(false);
         });
     });
     return () => {
       unsubscribe();
+      clearEndMeritTimer();
       // Nothing more will come from MERIT once this screen is gone.
       setWaiting(false);
     };
-  }, [onTimeIsUp, setWaiting, logger]);
+  }, [onTimeIsUp, setWaiting, clearEndMeritTimer, logger]);
 
   // Collect and return exported files now that the Unity task is done
   // Unity resets itself before sending EndUnity, so no need to send a Reset message
@@ -441,9 +475,10 @@ export const useUnityLifecycle = (options: UseUnityLifecycleOptions) => {
       logger.error(`[UnityView] EndUnity handler failed: ${err}`);
     } finally {
       // MERIT's results are in, so a pending time-up submit can go ahead.
+      clearEndMeritTimer();
       setWaiting(false);
     }
-  }, [logger, onResponse, stopHeartbeat, setWaiting]);
+  }, [logger, onResponse, stopHeartbeat, setWaiting, clearEndMeritTimer]);
   useEffect(() => {
     registerEventHandler(UnityEventEndUnity, handleEndUnity);
   }, [handleEndUnity, registerEventHandler]);
