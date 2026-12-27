@@ -1,7 +1,14 @@
+import { createElement, PropsWithChildren } from 'react';
+import { Platform } from 'react-native';
+
+import RNUnityView from '@azesmway/react-native-unity';
 import { renderHook, act } from '@testing-library/react-native';
+
+import { ActivityTimerContext } from '@app/features/pass-survey/lib/contexts/ActivityTimerContext';
 
 import {
   CONFIG_LOAD_TIMEOUT_MS,
+  END_MERIT_TIMEOUT_MS,
   REMOUNT_RESET_DELAY_MS,
   REMOUNT_TRANSITION_WAIT_MS,
 } from '../../constants';
@@ -89,13 +96,15 @@ const advance = async (ms: number) => {
   await flushPromises();
 };
 
-const renderLifecycle = () =>
-  renderHook(() =>
-    useUnityLifecycle({
-      payloadFile: 'config.json',
-      onResponse: jest.fn(),
-      onError: jest.fn(),
-    }),
+const renderLifecycle = (options?: Parameters<typeof renderHook>[1]) =>
+  renderHook(
+    () =>
+      useUnityLifecycle({
+        payloadFile: 'config.json',
+        onResponse: jest.fn(),
+        onError: jest.fn(),
+      }),
+    options,
   );
 
 // Unity's engine state outlives the hook, so put it back to "never booted".
@@ -202,5 +211,184 @@ describe('useUnityLifecycle stale frame cover (M2-11244)', () => {
 
     expect(result.current.showErrorModal).toBe(true);
     expect(result.current.isStaleFrameCovered).toBe(true);
+  });
+});
+
+// Stands in for FlowSurvey: holds the time-is-up listeners and fires them.
+const timeIsUpListeners = new Set<() => void>();
+const mockSetWaiting = jest.fn<void, [boolean]>();
+const activityTimer = {
+  onTimeIsUp: (listener: () => void) => {
+    timeIsUpListeners.add(listener);
+    return () => {
+      timeIsUpListeners.delete(listener);
+    };
+  },
+  setWaiting: mockSetWaiting,
+};
+const fireTimeIsUp = () => {
+  act(() => {
+    timeIsUpListeners.forEach(listener => listener());
+  });
+};
+// Whether the Unity screen is currently holding the activity's submit.
+const isHoldingSubmit = () => mockSetWaiting.mock.calls.at(-1)?.[0] === true;
+const activityTimerWrapper = ({ children }: PropsWithChildren) =>
+  createElement(
+    ActivityTimerContext.Provider,
+    { value: activityTimer },
+    children,
+  );
+
+const sentKeys = () =>
+  (mockSendMessageToUnity.mock.calls as [RN2UMessage][]).map(
+    ([message]) => message.m_sKey,
+  );
+
+describe('useUnityLifecycle time is up (M2-10888)', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    configResponse = 'ack';
+    mockSendMessageToUnity.mockImplementation(respondLikeUnity);
+    resetEngine();
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test('sends Notification_EndMerit when time is up during a task', async () => {
+    renderLifecycle({ wrapper: activityTimerWrapper });
+    // Unity boots and the task config is acknowledged.
+    act(() => {
+      mockHandlers.UnityStarted({ m_sKey: 'UnityStarted' });
+    });
+    await flushPromises();
+
+    fireTimeIsUp();
+
+    expect(sentKeys()).toContain('Notification_EndMerit');
+  });
+
+  test('does nothing when no task has been started yet', () => {
+    renderLifecycle({ wrapper: activityTimerWrapper });
+
+    fireTimeIsUp();
+
+    expect(sentKeys()).not.toContain('Notification_EndMerit');
+  });
+
+  test('stops listening once the Unity screen unmounts', async () => {
+    const { unmount } = renderLifecycle({ wrapper: activityTimerWrapper });
+    act(() => {
+      mockHandlers.UnityStarted({ m_sKey: 'UnityStarted' });
+    });
+    await flushPromises();
+    expect(timeIsUpListeners.size).toBe(1);
+
+    unmount();
+
+    expect(timeIsUpListeners.size).toBe(0);
+  });
+
+  test('holds the submit until MERIT sends back its results', async () => {
+    renderLifecycle({ wrapper: activityTimerWrapper });
+    act(() => {
+      mockHandlers.UnityStarted({ m_sKey: 'UnityStarted' });
+    });
+    await flushPromises();
+
+    fireTimeIsUp();
+    expect(isHoldingSubmit()).toBe(true);
+
+    act(() => {
+      mockHandlers.EndUnity({ m_sKey: 'EndUnity' });
+    });
+
+    expect(isHoldingSubmit()).toBe(false);
+  });
+
+  test('wakes Unity up on Android before telling MERIT to end', async () => {
+    const originalOS = Platform.OS;
+    Platform.OS = 'android';
+    try {
+      const { result } = renderLifecycle({ wrapper: activityTimerWrapper });
+      act(() => {
+        mockHandlers.UnityStarted({ m_sKey: 'UnityStarted' });
+      });
+      await flushPromises();
+      // Stands in for the native Unity view. Unity must be awake by the time
+      // the message is sent.
+      const wakeUpBeforeMessage = () =>
+        expect(sentKeys()).not.toContain('Notification_EndMerit');
+      const windowFocusChanged = jest.fn(wakeUpBeforeMessage);
+      const resumeUnity = jest.fn(wakeUpBeforeMessage);
+      result.current.rnUnityViewRef.current = {
+        windowFocusChanged,
+        resumeUnity,
+      } as unknown as RNUnityView;
+
+      fireTimeIsUp();
+
+      expect(windowFocusChanged).toHaveBeenCalledWith(true);
+      expect(resumeUnity).toHaveBeenCalledTimes(1);
+      expect(sentKeys()).toContain('Notification_EndMerit');
+    } finally {
+      Platform.OS = originalOS;
+    }
+  });
+
+  test('stops holding the submit if MERIT never sends back its results', async () => {
+    mockSendMessageToUnity.mockImplementation((message: RN2UMessage) =>
+      message.m_sKey === 'Notification_EndMerit'
+        ? new Promise(() => {})
+        : respondLikeUnity(message),
+    );
+    renderLifecycle({ wrapper: activityTimerWrapper });
+    act(() => {
+      mockHandlers.UnityStarted({ m_sKey: 'UnityStarted' });
+    });
+    await flushPromises();
+
+    fireTimeIsUp();
+    await advance(END_MERIT_TIMEOUT_MS - 1);
+    expect(isHoldingSubmit()).toBe(true);
+
+    await advance(1);
+    expect(isHoldingSubmit()).toBe(false);
+  });
+
+  test('stops the fallback once MERIT sends back its results', async () => {
+    renderLifecycle({ wrapper: activityTimerWrapper });
+    act(() => {
+      mockHandlers.UnityStarted({ m_sKey: 'UnityStarted' });
+    });
+    await flushPromises();
+
+    fireTimeIsUp();
+    act(() => {
+      mockHandlers.EndUnity({ m_sKey: 'EndUnity' });
+    });
+    mockSetWaiting.mockClear();
+
+    await advance(END_MERIT_TIMEOUT_MS);
+
+    expect(mockSetWaiting).not.toHaveBeenCalled();
+  });
+
+  test('stops holding the submit if the Unity screen closes first', async () => {
+    const { unmount } = renderLifecycle({ wrapper: activityTimerWrapper });
+    act(() => {
+      mockHandlers.UnityStarted({ m_sKey: 'UnityStarted' });
+    });
+    await flushPromises();
+
+    fireTimeIsUp();
+    expect(isHoldingSubmit()).toBe(true);
+
+    unmount();
+
+    expect(isHoldingSubmit()).toBe(false);
   });
 });
