@@ -15,7 +15,7 @@ Running the app:
 
 ### 1. Prerequisites
 
-- NodeJS `24` or higher, recommend using `asdf` or `nvm` to manage local node version
+- NodeJS `26` or higher, recommend using `asdf` or `nvm` to manage local node version
 - Yarn 1.x
 - Follow steps in [React Native CLI Environment Setup](https://reactnative.dev/docs/environment-setup?guide=native), including:
   - Watchman
@@ -157,7 +157,7 @@ The above scripts run the app using Debug configuration and for Curious's `dev`
 
 ### Translation report
 
-Using Node 24 (`nvm use`), install dependencies with `yarn install`, then run
+Using Node 26 (`nvm use`), install dependencies with `yarn install`, then run
 `yarn translations:report` from the app directory.
 It compares `assets/translations/*.json` against `en.json`, including nested keys
 and individual plural forms, and creates a new folder under `translation-reports/`.

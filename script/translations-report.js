@@ -7,7 +7,7 @@ const { loadTranslations } = require('./translations/loadTranslations.js');
 const {
   saveTranslationWorkbook,
 } = require('./translations/saveTranslationWorkbook.js');
-// Node 24 (the project's required version) can load this TypeScript helper directly.
+// Node 26 (the project's required version) can load this TypeScript helper directly.
 const {
   flattenTranslationStrings,
   validateTranslations,
