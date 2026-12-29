@@ -1,11 +1,7 @@
 import { IEvaluator } from '@app/abstract/lib/interfaces/evaluator';
 import { EntityProgression } from '@app/abstract/lib/types/entityProgress';
-import {
-  AvailabilityType,
-  PeriodicityType,
-} from '@app/abstract/lib/types/event';
+import { AvailabilityType } from '@app/abstract/lib/types/event';
 import { ScheduleEvent } from '@app/entities/event/lib/types/event';
-import { DatesFromTo } from '@app/shared/lib/types/dateTime';
 
 import { GroupUtility } from './GroupUtility';
 import { EventEntity } from '../../lib/types/activityGroupsBuilder';
@@ -20,92 +16,45 @@ export class ScheduledGroupEvaluator implements IEvaluator<
     this.utility = new GroupUtility(appletId, entityProgressions);
   }
 
+  /**
+   * An event is scheduled when its next occurrence opens later today, nothing
+   * of it is live now, and it has no early access (with early access it shows
+   * as available instead).
+   */
   public isEventInGroup(
     event: ScheduleEvent,
     targetSubjectId: string | null,
   ): boolean {
-    const now = this.utility.getNow();
-
-    if (!this.utility.isInsideValidDatesInterval(event)) {
-      return false;
-    }
-
-    const isTypeScheduled =
-      event.availability.availabilityType === AvailabilityType.ScheduledAccess;
-
-    const isAccessBeforeTimeFrom = event.availability.allowAccessBeforeFromTime;
-
-    const isCompletedToday = this.utility.isEventCompletedToday(
-      event,
-      targetSubjectId,
-    );
-
-    const isScheduledToday = this.utility.isToday(event.scheduledAt);
-
-    const isSpreadToNextDay = this.utility.isSpreadToNextDay(event);
-
-    const isCandidateForBeingScheduled: boolean =
-      isTypeScheduled &&
-      isScheduledToday &&
-      now < event.scheduledAt! &&
-      !isAccessBeforeTimeFrom;
-
-    if (!isCandidateForBeingScheduled) {
-      return false;
-    }
-
-    if (!isSpreadToNextDay) {
-      return !isCompletedToday;
-    }
-
-    const periodicity = event.availability.periodicityType;
-
-    const isMonday = now.getDay() === 1;
-
-    const doSimpleSpreadCheck: boolean =
-      periodicity === PeriodicityType.Weekly ||
-      periodicity === PeriodicityType.Monthly ||
-      periodicity === PeriodicityType.Once ||
-      (periodicity === PeriodicityType.Weekdays && isMonday);
-
-    if (doSimpleSpreadCheck) {
-      return !isCompletedToday;
-    }
-
-    const isFromTueToFri = now.getDay() >= 2 && now.getDay() <= 5;
-
-    const doAdvancedSpreadCheck =
-      periodicity === PeriodicityType.Daily ||
-      (periodicity === PeriodicityType.Weekdays && isFromTueToFri);
-
-    const considerSpread = doAdvancedSpreadCheck;
-
-    const voidInterval: DatesFromTo = this.utility.getVoidInterval(
-      event,
-      considerSpread,
-    );
-
-    const isInVoidInterval = this.utility.isInInterval(
-      voidInterval,
-      now,
-      'from',
-    );
-
-    const isCompletedInVoidInterval = this.utility.isInInterval(
-      voidInterval,
-      this.utility.getEventCompletedAt(event, targetSubjectId),
-      'from',
-    );
+    const { availabilityType, allowAccessBeforeFromTime } = event.availability;
 
     if (
-      doAdvancedSpreadCheck &&
-      isInVoidInterval &&
-      !isCompletedInVoidInterval
+      availabilityType !== AvailabilityType.ScheduledAccess ||
+      allowAccessBeforeFromTime
     ) {
-      return true;
+      return false;
     }
 
-    return false;
+    if (this.utility.getLiveOccurrences(event).length > 0) {
+      return false;
+    }
+
+    const next = this.utility.getNextOccurrence(event);
+
+    if (!next || !this.utility.isToday(next.open)) {
+      return false;
+    }
+
+    // A completion made today hides the preview, unless it belonged to an
+    // earlier overnight or multi-day occurrence that closed this morning.
+    if (
+      this.utility.isEventCompletedToday(event, targetSubjectId) &&
+      (!this.utility.isSpreadToNextDay(event) ||
+        !this.utility.isCompletedInsideAnOccurrence(event, targetSubjectId))
+    ) {
+      return false;
+    }
+
+    return true;
   }
 
   public evaluate(eventsEntities: Array<EventEntity>): Array<EventEntity> {

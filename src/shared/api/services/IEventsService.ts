@@ -13,6 +13,12 @@ export type EventAvailabilityDto = {
   allowAccessBeforeFromTime: boolean;
   startDate?: string | null;
   endDate?: string | null;
+  /** ISO weekdays, 1 = Monday ... 7 = Sunday; set for WEEKLY and WEEKDAYS. Absent on older backends. */
+  weekdays?: number[] | null;
+  /** Every N days (DAILY) or weeks (WEEKLY, WEEKDAYS); 1 otherwise. Absent on older backends. */
+  interval?: number | null;
+  /** The occurrence closes lengthDays days after its open day, at timeTo. Absent on older backends. */
+  lengthDays?: number | null;
 };
 
 export type ReminderSettingDto = {

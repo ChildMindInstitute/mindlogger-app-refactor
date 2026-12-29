@@ -7,6 +7,10 @@ import { AvailabilityType } from '@app/abstract/lib/types/event';
 import { ISvgFileManager } from '@app/entities/drawer/lib/utils/ISvgFileManager';
 import { ScheduleEvent } from '@app/entities/event/lib/types/event';
 import { IScheduledDateCalculator } from '@app/entities/event/model/operations/IScheduledDateCalculator';
+import {
+  latestLiveOccurrence,
+  toOccurrenceRule,
+} from '@app/entities/event/model/operations/occurrences';
 import { Answers } from '@app/features/pass-survey/lib/hooks/useActivityStorageRecord';
 import {
   ActivityItemType,
@@ -17,6 +21,7 @@ import {
 } from '@app/features/pass-survey/lib/types/payload';
 import { InitializeHiddenItem } from '@app/features/pass-survey/model/ActivityRecordInitializer';
 import { AnswerDto } from '@app/shared/api/services/IAnswerService';
+import { getNow } from '@app/shared/lib/utils/dateTime';
 
 export const getScheduledDate = (
   calculator: IScheduledDateCalculator,
@@ -25,7 +30,11 @@ export const getScheduledDate = (
   if (
     event.availability.availabilityType !== AvailabilityType.AlwaysAvailable
   ) {
-    return calculator.calculate(event)!.valueOf();
+    // The answer carries the open of the occurrence it was given in, so the
+    // backend can count it against that occurrence. After midnight in an
+    // overnight window that is yesterday's open, not tonight's.
+    const live = latestLiveOccurrence(toOccurrenceRule(event), getNow());
+    return (live?.open ?? calculator.calculate(event))!.valueOf();
   }
 };
 

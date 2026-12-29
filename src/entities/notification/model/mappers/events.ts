@@ -27,6 +27,9 @@ export function mapEventFromDto(dto: ScheduleEventDto): ScheduleEvent {
       endDate: buildDateFromDto(dto.availability.endDate),
       oneTimeCompletion: dto.availability.oneTimeCompletion,
       allowAccessBeforeFromTime: dto.availability.allowAccessBeforeFromTime,
+      weekdays: dto.availability.weekdays,
+      interval: dto.availability.interval,
+      lengthDays: dto.availability.lengthDays,
     },
     notificationSettings: {
       notifications:
