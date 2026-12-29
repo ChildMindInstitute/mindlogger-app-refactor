@@ -2347,6 +2347,27 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - RNKeychain (10.0.0):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-Core
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/bridging
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
   - RNLocalize (3.5.4):
     - hermes-engine
     - RCTRequired
@@ -2780,6 +2801,7 @@ DEPENDENCIES:
   - "RNFBMessaging (from `../node_modules/@react-native-firebase/messaging`)"
   - RNFileLogger (from `../node_modules/react-native-file-logger`)
   - RNGestureHandler (from `../node_modules/react-native-gesture-handler`)
+  - RNKeychain (from `../node_modules/react-native-keychain`)
   - RNLocalize (from `../node_modules/react-native-localize`)
   - RNNotifee (from `../node_modules/react-native-notify-kit`)
   - RNPermissions (from `../node_modules/react-native-permissions`)
@@ -3039,6 +3061,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-file-logger"
   RNGestureHandler:
     :path: "../node_modules/react-native-gesture-handler"
+  RNKeychain:
+    :path: "../node_modules/react-native-keychain"
   RNLocalize:
     :path: "../node_modules/react-native-localize"
   RNNotifee:
@@ -3194,6 +3218,7 @@ SPEC CHECKSUMS:
   RNFBMessaging: 0f0498a95c605e3afcf13ac5f349d0b201ea65f6
   RNFileLogger: 25252ae3e0c8104b8e4dc29ff1f027d3c70f0b5c
   RNGestureHandler: 46909532a858b6639175044b6082b4076a6cae11
+  RNKeychain: 4530fe0da3b91041852ceeb935ceeffcce8b657a
   RNLocalize: 9bb642e376f2072dc0062d8c0ffd848c75c6dcc7
   RNNotifee: 94b71a160c65ff4b9a7d00780cf61f5283de1608
   RNPermissions: 2db78a433593a36cb38d2090d2960a4f72dcaea8
