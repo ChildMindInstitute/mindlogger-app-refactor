@@ -371,12 +371,13 @@ export class RefreshAppletService implements IRefreshAppletService {
     );
   }
 
-  private isAppletDataExist(appletId: string): boolean {
+  // Cached details may be stale if an earlier refresh failed mid-way
+  private isAppletDataUpToDate(appletDto: AppletDto): boolean {
     const appletResponse = getDataFromQuery<AppletDetailsResponse>(
-      getAppletDetailsKey(appletId),
+      getAppletDetailsKey(appletDto.id),
       this.queryClient,
     );
-    return !!appletResponse;
+    return appletResponse?.result.version === appletDto.version;
   }
 
   public async refreshApplet(
@@ -388,7 +389,7 @@ export class RefreshAppletService implements IRefreshAppletService {
   ) {
     if (
       optimization.shouldBeFullyUpdated(appletDto) ||
-      !this.isAppletDataExist(appletDto.id)
+      !this.isAppletDataUpToDate(appletDto)
     ) {
       await this.fullRefresh(
         appletDto,

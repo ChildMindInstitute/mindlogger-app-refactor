@@ -5,6 +5,7 @@ import {
   collectMeritItems,
   syncMeritOfflineAssets,
 } from '@app/entities/unity/lib/offline/syncMeritOfflineAssets';
+import { AppletDto } from '@app/shared/api/services/IAppletService';
 import { toAxiosResponse } from '@app/shared/api/utils';
 import {
   getAppletBaseInfoKey,
@@ -106,11 +107,14 @@ const baseInfoState = () =>
 const saveBaseInfo = () =>
   queryClient.setQueryData(getAppletBaseInfoKey(APPLET_ID), savedBaseInfo);
 
-// A partial refresh only runs for applets whose details are already saved.
+// A partial refresh only runs for applets whose details are already saved at
+// the applet's current version.
 const saveAppletDetails = () =>
   queryClient.setQueryData(
     getAppletDetailsKey(APPLET_ID),
-    toAxiosResponse({ result: { id: APPLET_ID, activities: [] } }),
+    toAxiosResponse({
+      result: { id: APPLET_ID, version: appletDto.version, activities: [] },
+    }),
   );
 
 describe('RefreshAppletService base info (M2-11274)', () => {
@@ -183,5 +187,61 @@ describe('RefreshAppletService MERIT offline files (M2-11274)', () => {
       appletDto.version,
       mockMeritRecord,
     );
+  });
+});
+
+describe('RefreshAppletService.refreshApplet', () => {
+  const setup = (cachedVersion: string) => {
+    queryClient.setQueryData(
+      getAppletDetailsKey(APPLET_ID),
+      toAxiosResponse({ result: { id: APPLET_ID, version: cachedVersion } }),
+    );
+
+    const service = createService();
+    const fullRefresh = jest.fn();
+    const partialRefresh = jest.fn();
+    //@ts-expect-error
+    service.fullRefresh = fullRefresh;
+    //@ts-expect-error
+    service.partialRefresh = partialRefresh;
+
+    // Applet list cache already has the new version
+    const optimization = {
+      shouldBeFullyUpdated: jest.fn().mockReturnValue(false),
+    } as unknown as RefreshOptimization;
+
+    return { service, optimization, fullRefresh, partialRefresh };
+  };
+
+  it('fully refreshes when cached details are older, e.g. after a failed refresh', async () => {
+    const { service, optimization, fullRefresh, partialRefresh } =
+      setup('1.0.0');
+
+    await service.refreshApplet(
+      appletDto as AppletDto,
+      {} as never,
+      {} as never,
+      {} as never,
+      optimization,
+    );
+
+    expect(fullRefresh).toHaveBeenCalled();
+    expect(partialRefresh).not.toHaveBeenCalled();
+  });
+
+  it('partially refreshes when cached details match the version', async () => {
+    const { service, optimization, fullRefresh, partialRefresh } =
+      setup('2.0.0');
+
+    await service.refreshApplet(
+      appletDto as AppletDto,
+      {} as never,
+      {} as never,
+      {} as never,
+      optimization,
+    );
+
+    expect(partialRefresh).toHaveBeenCalled();
+    expect(fullRefresh).not.toHaveBeenCalled();
   });
 });

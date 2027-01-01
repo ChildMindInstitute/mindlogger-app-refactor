@@ -40,7 +40,8 @@ type RemoteNotificationType =
   | 'response-data-alert'
   | 'applet-update-alert'
   | 'applet-delete-alert'
-  | 'schedule-updated';
+  | 'schedule-updated'
+  | 'assignments-updated';
 
 export type PushNotificationType =
   | LocalNotificationType
